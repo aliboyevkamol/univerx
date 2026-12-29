@@ -1,0 +1,329 @@
+{
+  "entities": {
+    "University": {
+      "title": "University",
+      "description": "A tenant university organization in UniverX.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "shortName": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "city": { "type": "string", "maxLength": 80 },
+        "academicYear": { "type": "string", "maxLength": 32 },
+        "semester": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortName", "academicYear", "semester"]
+    },
+    "Faculty": {
+      "title": "Faculty",
+      "description": "Academic faculty within a university.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "deanName": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["universityId", "name", "code"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "Student academic group inside a faculty.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "facultyId": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "courseYear": { "type": "number" },
+        "studentCount": { "type": "number" }
+      },
+      "required": ["universityId", "facultyId", "name", "courseYear"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Academic subject taught to groups.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "facultyId": { "type": "string", "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "credits": { "type": "number" },
+        "groupIds": { "type": "array" }
+      },
+      "required": ["universityId", "code", "title", "teacherId", "teacherName"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "Physical or lab classroom location.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "building": { "type": "string", "maxLength": 60 },
+        "room": { "type": "string", "maxLength": 32 },
+        "capacity": { "type": "number" },
+        "type": { "type": "string", "enum": ["Lecture", "Lab", "Seminar", "Auditorium"] }
+      },
+      "required": ["universityId", "building", "room", "type"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public directory profile without PII (email/phone stored separately).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin", "platform_admin"] },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "universityId": { "type": "string", "maxLength": 80 },
+        "facultyId": { "type": "string", "maxLength": 80 },
+        "groupId": { "type": "string", "maxLength": 80 },
+        "groupName": { "type": "string", "maxLength": 40 },
+        "department": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "universityId"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII and user preferences restricted strictly to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"] },
+        "notificationPrefs": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "theme"]
+    },
+    "TimetableEntry": {
+      "title": "TimetableEntry",
+      "description": "Scheduled class session with change tracking.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "subjectTitle": { "type": "string", "maxLength": 140 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "groupId": { "type": "string", "maxLength": 80 },
+        "groupName": { "type": "string", "maxLength": 40 },
+        "dayOfWeek": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "classroom": { "type": "string", "maxLength": 60 },
+        "classType": { "type": "string", "enum": ["Ma'ruza", "Amaliy", "Laboratoriya", "Seminar"] },
+        "hasChange": { "type": "boolean" },
+        "changeNote": { "type": "string", "maxLength": 240 },
+        "originalClassroom": { "type": "string", "maxLength": 60 },
+        "originalTime": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["universityId", "subjectId", "subjectTitle", "teacherId", "teacherName", "groupId", "dayOfWeek", "startTime", "endTime", "classroom", "classType"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Academic task created by a teacher for students or groups.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "subjectTitle": { "type": "string", "maxLength": 140 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "type": { "type": "string", "enum": ["Otrabotka", "Mustaqil ish", "Referat", "Kurs ishi", "Laboratoriya ishi", "Amaliy ish", "Test", "Boshqa"] },
+        "instructions": { "type": "string", "maxLength": 4000 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "maxScore": { "type": "number" },
+        "requireFile": { "type": "boolean" },
+        "isTemplate": { "type": "boolean" },
+        "targetType": { "type": "string", "enum": ["group", "individual"] },
+        "targetGroupIds": { "type": "array" },
+        "targetStudentIds": { "type": "array" },
+        "attachmentUrl": { "type": "string", "maxLength": 600 },
+        "attachmentName": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["universityId", "subjectId", "teacherId", "title", "type", "dueDate", "targetType"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student assignment submission with review workflow and history.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "assignmentId": { "type": "string", "maxLength": 80 },
+        "assignmentTitle": { "type": "string", "maxLength": 180 },
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "subjectTitle": { "type": "string", "maxLength": 140 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 40 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["assigned", "in_progress", "submitted", "under_review", "revision_requested", "accepted", "rejected", "closed"] },
+        "explanation": { "type": "string", "maxLength": 3000 },
+        "attachmentUrl": { "type": "string", "maxLength": 600 },
+        "attachmentName": { "type": "string", "maxLength": 180 },
+        "attachmentMeta": { "type": "string", "maxLength": 160 },
+        "attemptCount": { "type": "number" },
+        "feedback": { "type": "string", "maxLength": 2000 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "reviewedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["universityId", "assignmentId", "studentId", "teacherId", "status"]
+    },
+    "LearningMaterial": {
+      "title": "LearningMaterial",
+      "description": "Course material resource in the learning library.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "facultyId": { "type": "string", "maxLength": 80 },
+        "subjectId": { "type": "string", "maxLength": 80 },
+        "subjectTitle": { "type": "string", "maxLength": 140 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 180 },
+        "fileType": { "type": "string", "enum": ["PDF", "DOCX", "PPTX", "Image", "Video", "Audio", "Link"] },
+        "fileSize": { "type": "string", "maxLength": 32 },
+        "url": { "type": "string", "maxLength": 600 },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploaderName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["universityId", "subjectId", "title", "fileType", "url", "uploadedBy"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Messaging thread for direct, group, or subject communication.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["direct", "group", "subject"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "subtitle": { "type": "string", "maxLength": 140 },
+        "memberIds": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["universityId", "kind", "title", "memberIds"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 80 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["student", "teacher", "admin", "platform_admin"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "attachmentUrl": { "type": "string", "maxLength": 600 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["conversationId", "senderId", "senderName", "text", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Targeted announcement at university, faculty, group, or subject level.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "level": { "type": "string", "enum": ["university", "faculty", "group", "subject", "individual"] },
+        "targetName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 180 },
+        "body": { "type": "string", "maxLength": 3000 },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "priority": { "type": "string", "enum": ["normal", "important"] },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["universityId", "level", "title", "body", "authorId", "authorName"]
+    },
+    "Consultation": {
+      "title": "Consultation",
+      "description": "Teacher consultation slot and student booking record.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "subjectTitle": { "type": "string", "maxLength": 140 },
+        "date": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "durationMin": { "type": "number" },
+        "location": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["available", "booked", "cancelled", "completed"] },
+        "bookedByStudentId": { "type": "string", "maxLength": 128 },
+        "bookedByStudentName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["universityId", "teacherId", "teacherName", "date", "startTime", "durationMin", "location", "status"]
+    },
+    "CampusEvent": {
+      "title": "CampusEvent",
+      "description": "Campus life events, clubs, sports, scholarships, internships, and jobs.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Event", "Club", "Sports", "Scholarship", "Internship", "Job"] },
+        "title": { "type": "string", "maxLength": 180 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "dateLabel": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 120 },
+        "organizer": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 400 },
+        "externalUrl": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["universityId", "category", "title", "summary", "dateLabel"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable append-only administrative and security audit trail.",
+      "type": "object",
+      "properties": {
+        "universityId": { "type": "string", "maxLength": 80 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["universityId", "actorId", "actorName", "action", "targetType", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/universities/{universityId}": { "schema": { "$ref": "#/entities/University" }, "description": "Multi-tenant universities." },
+    "/faculties/{facultyId}": { "schema": { "$ref": "#/entities/Faculty" }, "description": "Faculties scoped by universityId." },
+    "/groups/{groupId}": { "schema": { "$ref": "#/entities/Group" }, "description": "Student groups scoped by universityId and facultyId." },
+    "/subjects/{subjectId}": { "schema": { "$ref": "#/entities/Subject" }, "description": "Subjects with teacher and group links." },
+    "/classrooms/{classroomId}": { "schema": { "$ref": "#/entities/Classroom" }, "description": "Campus classrooms and labs." },
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Public directory user profiles without PII." },
+    "/userPrivate/{userId}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Private PII and notification preferences." },
+    "/timetableEntries/{entryId}": { "schema": { "$ref": "#/entities/TimetableEntry" }, "description": "Timetable entries with change tracking." },
+    "/assignments/{assignmentId}": { "schema": { "$ref": "#/entities/Assignment" }, "description": "Teacher-created assignments and reusable templates." },
+    "/submissions/{submissionId}": { "schema": { "$ref": "#/entities/Submission" }, "description": "Private student assignment submissions and reviews." },
+    "/learningMaterials/{materialId}": { "schema": { "$ref": "#/entities/LearningMaterial" }, "description": "Subject learning library." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Messaging conversations." },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Messages within a conversation." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Multi-level announcements." },
+    "/consultations/{slotId}": { "schema": { "$ref": "#/entities/Consultation" }, "description": "Consultation availability slots and bookings." },
+    "/campusEvents/{eventId}": { "schema": { "$ref": "#/entities/CampusEvent" }, "description": "Campus events and opportunities." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable audit log entries." }
+  }
+}

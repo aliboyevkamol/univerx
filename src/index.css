@@ -1,0 +1,217 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --ux-indigo: #4f46e5;
+    --ux-indigo-brand: #6366f1;
+    --ux-indigo-hover: #4338ca;
+    --ux-purple: #a855f7;
+    --ux-navy: #0f172a;
+    --ux-slate: #475569;
+    --ux-bg: #f8fafc;
+    --ux-surface: #ffffff;
+    --ux-surface-alt: #f1f5f9;
+    --ux-lavender: #eef2ff;
+    --ux-border: #e2e8f0;
+    --ux-success: #188841;
+    --ux-info: #3473db;
+    --ux-warning: #a56a07;
+    --ux-error: #d83d3d;
+    color-scheme: light;
+  }
+
+  .dark {
+    --ux-indigo: #818cf8;
+    --ux-bg: #0f172a;
+    --ux-surface: #1e293b;
+    --ux-surface-alt: #1e293b;
+    --ux-lavender: #312e81;
+    --ux-border: #334155;
+    --ux-navy: #f8fafc;
+    --ux-slate: #cbd5e1;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--ux-bg);
+    color: var(--ux-navy);
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+  }
+
+  .dark :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline-color: #818cf8;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-mono-num {
+    font-family: "Source Code Pro", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.mb-safe {
+  margin-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Signature UniverX brand gradients & purple-tinted elevations */
+.ux-brand-gradient {
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 52%, #a855f7 100%);
+}
+
+.ux-brand-shadow {
+  box-shadow: 0 12px 30px -10px rgba(99, 102, 241, 0.38);
+}
+
+.ux-card-shadow {
+  box-shadow: 0 6px 24px -12px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.dark .ux-card-shadow {
+  box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.55);
+}
+
+.ux-dock-shadow {
+  box-shadow: 0 14px 40px -10px rgba(99, 102, 241, 0.28), 0 4px 14px -4px rgba(15, 23, 42, 0.08);
+}
+
+.dark .ux-dock-shadow {
+  box-shadow: 0 16px 44px -10px rgba(99, 102, 241, 0.24), 0 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+/* Smooth page enter & indeterminate splash animations (compositor only) */
+@keyframes ux-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ux-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ux-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes ux-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  50% {
+    transform: translateX(40%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-ux-enter {
+  animation: ux-fade-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ux-scale {
+  animation: ux-scale-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-ux-indeterminate {
+  animation: ux-indeterminate 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ux-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.14) 25%,
+    rgba(99, 102, 241, 0.14) 50%,
+    rgba(148, 163, 184, 0.14) 75%
+  );
+  background-size: 200% 100%;
+  animation: ux-shimmer 1.5s ease-in-out infinite;
+}
+
+.dark .ux-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.08) 25%,
+    rgba(129, 140, 248, 0.14) 50%,
+    rgba(148, 163, 184, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: ux-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.28);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ux-enter,
+  .animate-ux-scale,
+  .animate-ux-indeterminate,
+  .ux-skeleton {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "UniverX",
+  "description": "Independent multi-tenant university ecosystem connecting students, teachers, and administrators for timetables, assignments, learning materials, messaging, consultations, and campus life.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
