@@ -22,7 +22,7 @@ function EcosystemIllustration() {
         </linearGradient>
         <linearGradient id="st1-screen" x1="136" y1="50" x2="220" y2="195" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#818CF8" />
-          <stop offset="100%" stopColor="#4F46E5" />
+          <stop offset="100%" stopColor="#6366F1" />
         </linearGradient>
       </defs>
       {/* Subtle isometric platform */}
@@ -34,7 +34,7 @@ function EcosystemIllustration() {
       {/* Left top floating card */}
       <rect x="28" y="64" width="76" height="52" rx="10" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
       <rect x="38" y="76" width="22" height="22" rx="6" fill="#EEF2FF" />
-      <rect x="66" y="78" width="28" height="6" rx="3" fill="#4F46E5" fillOpacity="0.6" />
+      <rect x="66" y="78" width="28" height="6" rx="3" fill="#6366F1" fillOpacity="0.6" />
       <rect x="66" y="90" width="22" height="5" rx="2.5" fill="#CBD5E1" />
       {/* Left bottom floating card */}
       <rect x="32" y="148" width="78" height="48" rx="10" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
@@ -47,7 +47,7 @@ function EcosystemIllustration() {
       {/* Right bottom floating card */}
       <rect x="252" y="142" width="80" height="50" rx="10" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
       <circle cx="272" cy="167" r="10" fill="#EEF2FF" />
-      <rect x="288" y="160" width="32" height="6" rx="3" fill="#4F46E5" fillOpacity="0.55" />
+      <rect x="288" y="160" width="32" height="6" rx="3" fill="#6366F1" fillOpacity="0.55" />
       <rect x="288" y="171" width="24" height="5" rx="2.5" fill="#CBD5E1" />
       {/* Center phone */}
       <rect x="134" y="34" width="92" height="178" rx="20" fill="url(#st1-phone)" />
@@ -70,12 +70,12 @@ function ScheduleIllustration() {
   return (
     <svg viewBox="0 0 360 270" className="w-full h-full max-w-[290px]" fill="none" aria-hidden="true">
       <rect x="74" y="42" width="212" height="186" rx="20" fill="#FFFFFF" stroke="#E2E8F0" strokeWidth="1.5" />
-      <rect x="74" y="42" width="212" height="48" rx="20" fill="#4F46E5" />
-      <rect x="74" y="72" width="212" height="18" fill="#4F46E5" />
+      <rect x="74" y="42" width="212" height="48" rx="20" fill="#6366F1" />
+      <rect x="74" y="72" width="212" height="18" fill="#6366F1" />
       <rect x="98" y="60" width="84" height="10" rx="5" fill="#FFFFFF" fillOpacity="0.95" />
       <rect x="234" y="58" width="28" height="14" rx="7" fill="#FFFFFF" fillOpacity="0.28" />
-      <rect x="94" y="108" width="172" height="44" rx="12" fill="#EEF2FF" stroke="#4F46E5" strokeWidth="1.5" />
-      <rect x="108" y="121" width="52" height="7" rx="3.5" fill="#4F46E5" />
+      <rect x="94" y="108" width="172" height="44" rx="12" fill="#EEF2FF" stroke="#6366F1" strokeWidth="1.5" />
+      <rect x="108" y="121" width="52" height="7" rx="3.5" fill="#6366F1" />
       <rect x="108" y="133" width="112" height="6" rx="3" fill="#0F172A" fillOpacity="0.6" />
       <rect x="94" y="164" width="172" height="44" rx="12" fill="#F8FAFC" stroke="#E2E8F0" strokeWidth="1.5" />
       <rect x="108" y="177" width="44" height="7" rx="3.5" fill="#64748B" fillOpacity="0.5" />
@@ -113,7 +113,7 @@ function ReadyIllustration() {
   return (
     <svg viewBox="0 0 360 270" className="w-full h-full max-w-[290px]" fill="none" aria-hidden="true">
       <circle cx="180" cy="135" r="88" fill="#EEF2FF" />
-      <circle cx="180" cy="135" r="60" fill="#4F46E5" />
+      <circle cx="180" cy="135" r="60" fill="#6366F1" />
       <path d="M156 135 L173 152 L206 118" stroke="#FFFFFF" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -195,7 +195,7 @@ export function OnboardingScreen({ onFinish }: { onFinish: () => void }) {
         </p>
       </div>
 
-      {/* Bottom 4 dots (active pill elongated #4F46E5) + full-width solid #4F46E5 CTA */}
+      {/* Bottom 4 dots (active pill elongated #6366F1) + full-width solid #6366F1 CTA */}
       <div className="w-full max-w-md mx-auto space-y-5 pb-safe">
         <div
           className="flex items-center justify-center gap-2"
@@ -214,7 +214,7 @@ export function OnboardingScreen({ onFinish }: { onFinish: () => void }) {
                 onClick={() => setIndex(i)}
                 className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                   active
-                    ? 'w-7 bg-[#4F46E5] dark:bg-[#818CF8]'
+                    ? 'w-7 bg-[#6366F1] dark:bg-[#818CF8]'
                     : 'w-2 bg-[#CBD5E1] dark:bg-slate-600 hover:bg-[#94A3B8]'
                 }`}
               />
@@ -225,7 +225,7 @@ export function OnboardingScreen({ onFinish }: { onFinish: () => void }) {
         <button
           type="button"
           onClick={() => (isLast ? complete() : setIndex((i) => i + 1))}
-          className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[14px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-[15px] font-semibold transition-colors cursor-pointer min-h-[52px]"
+          className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-[14px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-[15px] font-semibold transition-colors cursor-pointer min-h-[52px]"
         >
           <span>{isLast ? 'Boshlash' : 'Davom etish'}</span>
           <ArrowRight className="w-4 h-4" />

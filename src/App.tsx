@@ -43,7 +43,7 @@ import { StudentDashboard } from './components/student/StudentDashboard';
 import { StudentTimetable } from './components/student/StudentTimetable';
 import { StudentSubjects } from './components/student/StudentSubjects';
 import { StudentAssignments } from './components/student/StudentAssignments';
-import { StudentResults } from './components/student/StudentResults';
+import { StudyWorkspace } from './components/student/StudyWorkspace';
 import { StudentLibrary } from './components/student/StudentLibrary';
 import { StudentMoreHub } from './components/student/StudentMoreHub';
 
@@ -52,6 +52,7 @@ import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { TeacherClasses } from './components/teacher/TeacherClasses';
 import { TeacherAssignments } from './components/teacher/TeacherAssignments';
 import { TeacherMoreHub } from './components/teacher/TeacherMoreHub';
+import { TeacherVerifyCodeView } from './components/TeacherVerifyCodeView';
 
 // Shared views
 import { MessagingView } from './components/shared/MessagingView';
@@ -65,6 +66,8 @@ import { NotificationsView } from './components/shared/NotificationsView';
 // Admin views
 import { AdminOverview } from './components/admin/AdminOverview';
 import { AdminStructure } from './components/admin/AdminStructure';
+import { AdminTeachingAssignments } from './components/admin/AdminTeachingAssignments';
+import { AdminBulkImport } from './components/admin/AdminBulkImport';
 import { AdminUsers } from './components/admin/AdminUsers';
 import { AdminTimetable } from './components/admin/AdminTimetable';
 import { AdminTeacherCodes } from './components/admin/AdminTeacherCodes';
@@ -170,7 +173,7 @@ function UniverXShell() {
               type="button"
               onClick={() => refreshData()}
               disabled={dataLoading}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer"
             >
               <RefreshCw className={`w-4 h-4 ${dataLoading ? 'animate-spin' : ''}`} />
               Holatni yangilash
@@ -232,7 +235,7 @@ function UniverXShell() {
     const btnClass = (active: boolean) =>
       `w-full flex items-center gap-3 px-3.5 py-2.5 rounded-[12px] text-[14px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
         active
-          ? 'bg-[#4F46E5] text-white font-semibold shadow-sm'
+          ? 'bg-[#6366F1] text-white font-semibold shadow-sm'
           : 'text-[#475569] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-[#1E293B] hover:text-[#0F172A] dark:hover:text-white'
       }`;
 
@@ -289,7 +292,8 @@ function UniverXShell() {
       { id: 'home', label: 'Asosiy', icon: Home },
       { id: 'timetable', label: 'Jadval', icon: Calendar },
       { id: 'subjects', label: 'Fanlar', icon: BookOpen },
-      { id: 'assignments', label: 'Topshiriqlar', icon: ClipboardList, badge: studentUnsubmittedCount },
+      { id: 'study', label: 'O‘qish', icon: GraduationCap },
+      { id: 'more', sub: 'assignments', label: 'Topshiriqlar', icon: ClipboardList, badge: studentUnsubmittedCount },
       { id: 'more', sub: 'library', label: 'Kutubxona', icon: BookMarked },
       { id: 'more', sub: 'search', label: 'Qidiruv', icon: Search },
       { id: 'more', sub: 'notifications', label: 'Bildirishnomalar', icon: Bell },
@@ -328,6 +332,10 @@ function UniverXShell() {
       switch (adminTab) {
         case 'structure':
           return <AdminStructure />;
+        case 'teaching':
+          return <AdminTeachingAssignments />;
+        case 'import':
+          return <AdminBulkImport />;
         case 'users':
           return <AdminUsers />;
         case 'timetable':
@@ -416,10 +424,14 @@ function UniverXShell() {
             <GlobalSearchView onBack={() => setStudentSub(null)} onNavigate={handleStudentNavigate} />
           )}
           {studentSub === 'notifications' && <NotificationsView onNavigate={handleStudentNavigate} />}
+          {studentSub === 'assignments' && (
+            <StudentAssignments onOpenMessages={() => handleStudentNavigate('more:messages')} />
+          )}
+          {studentSub === 'study' && <StudyWorkspace />}
+          {studentSub === 'verify_teacher' && <TeacherVerifyCodeView onClose={() => setStudentSub(null)} />}
           {studentSub === 'library' && <StudentLibrary />}
           {studentSub === 'messages' && <MessagingView />}
           {studentSub === 'announcements' && <AnnouncementsView />}
-          {studentSub === 'results' && <StudentResults />}
           {studentSub === 'consultations' && <ConsultationsView />}
           {studentSub === 'campus' && <CampusView />}
           {studentSub === 'profile' && <ProfileSettingsView />}
@@ -432,6 +444,8 @@ function UniverXShell() {
         return <StudentTimetable />;
       case 'subjects':
         return <StudentSubjects />;
+      case 'study':
+        return <StudyWorkspace />;
       case 'assignments':
         return <StudentAssignments onOpenMessages={() => handleStudentNavigate('more:messages')} />;
       case 'more':

@@ -25,7 +25,7 @@ const SUBJECT_STYLES = [
   { icon: Database, bg: 'bg-[#FAF5FF] dark:bg-purple-500/20', text: 'text-[#7E22CE] dark:text-purple-300' },
   { icon: Network, bg: 'bg-[#DCFCE7] dark:bg-emerald-500/20', text: 'text-[#15803D] dark:text-emerald-300' },
   { icon: Cpu, bg: 'bg-[#FEF3C7] dark:bg-amber-500/20', text: 'text-[#B45309] dark:text-amber-300' },
-  { icon: BookOpen, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#4F46E5] dark:text-indigo-300' },
+  { icon: BookOpen, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#6366F1] dark:text-indigo-300' },
 ];
 
 type DetailTab = 'info' | 'teacher' | 'materials' | 'assignments' | 'announcements';
@@ -76,7 +76,7 @@ export function StudentSubjects() {
 
         {/* Subject Hero Card (s18) */}
         <div className="rounded-[18px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-5 sm:p-6 space-y-2">
-          <p className="text-xs font-mono-num font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+          <p className="text-xs font-mono-num font-semibold text-[#6366F1] dark:text-[#818CF8]">
             {selected.code} · {selected.credits || 4} kredit
           </p>
           <h1 className="text-2xl font-bold text-[#0F172A] dark:text-white">{selected.title}</h1>
@@ -92,8 +92,8 @@ export function StudentSubjects() {
               onClick={() => setDetailTab(t.id)}
               className={`px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer min-h-[38px] transition-colors ${
                 detailTab === t.id
-                  ? 'bg-[#4F46E5] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-[#CBD5E1] hover:border-[#4F46E5]/50'
+                  ? 'bg-[#6366F1] text-white'
+                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-[#CBD5E1] hover:border-[#6366F1]/50'
               }`}
             >
               {t.label}
@@ -129,7 +129,7 @@ export function StudentSubjects() {
           <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-5 flex items-center gap-4">
             <Avatar name={selected.teacherName} size="lg" />
             <div className="space-y-1">
-              <p className="text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8]">Fan o‘qituvchisi</p>
+              <p className="text-xs font-semibold text-[#6366F1] dark:text-[#818CF8]">Fan o‘qituvchisi</p>
               <h2 className="text-lg font-bold text-[#0F172A] dark:text-white">{selected.teacherName}</h2>
               <p className="text-xs text-[#64748B] dark:text-slate-400">
                 {selected.title} · Maslahat va savollar uchun Xabarlar yoki Konsultatsiyalar bo‘limiga o‘ting.
@@ -182,7 +182,7 @@ export function StudentSubjects() {
                   return (
                     <div key={mat.id} className="p-4 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-[11px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0 text-[11px] font-mono-num font-bold">
+                        <div className="w-10 h-10 rounded-[11px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0 text-[11px] font-mono-num font-bold">
                           {mat.fileType}
                         </div>
                         <div className="min-w-0">
@@ -197,7 +197,7 @@ export function StudentSubjects() {
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-[#334155] text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] shrink-0 whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-[#334155] text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] shrink-0 whitespace-nowrap"
                         >
                           Ochish <ExternalLink className="w-3.5 h-3.5" />
                         </a>
@@ -222,7 +222,7 @@ export function StudentSubjects() {
               {subAssignments.map((a) => (
                 <div key={a.id} className="p-4 flex items-center justify-between gap-4">
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#4F46E5] dark:text-[#818CF8]">{a.type}</p>
+                    <p className="text-xs font-medium text-[#6366F1] dark:text-[#818CF8]">{a.type}</p>
                     <p className="font-semibold text-sm text-[#0F172A] dark:text-white truncate">{a.title}</p>
                   </div>
                   <span className="text-xs font-mono-num text-[#64748B] dark:text-slate-400 shrink-0">
@@ -245,7 +245,7 @@ export function StudentSubjects() {
             <div className="space-y-3">
               {subAnnouncements.map((an) => (
                 <div key={an.id} className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-1">
-                  <p className="text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8]">{an.authorName}</p>
+                  <p className="text-xs font-semibold text-[#6366F1] dark:text-[#818CF8]">{an.authorName}</p>
                   <p className="text-sm font-semibold text-[#0F172A] dark:text-white">{an.title}</p>
                   <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">{an.body}</p>
                 </div>
@@ -302,7 +302,7 @@ export function StudentSubjects() {
           <button
             type="button"
             onClick={() => setSearch('')}
-            className="font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+            className="font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
           >
             Tozalash
           </button>
@@ -332,7 +332,7 @@ export function StudentSubjects() {
                   setSelected(sub);
                   setDetailTab('materials');
                 }}
-                className="text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-3 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+                className="text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-3 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
               >
                 <div className="flex items-start gap-3.5">
                   <div className={`w-11 h-11 rounded-[12px] ${style.bg} ${style.text} flex items-center justify-center shrink-0`}>

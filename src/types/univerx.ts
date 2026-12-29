@@ -1,6 +1,69 @@
-export type UserRole = 'student' | 'teacher' | 'admin' | 'platform_admin';
+export type UserRole =
+  | 'student'
+  | 'teacher'
+  | 'university_owner'
+  | 'university_admin'
+  | 'faculty_admin'
+  | 'department_admin'
+  | 'read_only_admin'
+  | 'platform_admin'
+  | 'admin'; // legacy compatibility
+
 export type AccountStatus = 'active' | 'pending' | 'suspended';
 export type ThemeMode = 'light' | 'dark' | 'system';
+
+export const ADMIN_ROLES: UserRole[] = [
+  'platform_admin',
+  'university_owner',
+  'university_admin',
+  'faculty_admin',
+  'department_admin',
+  'read_only_admin',
+  'admin',
+];
+
+export const WRITABLE_ADMIN_ROLES: UserRole[] = [
+  'platform_admin',
+  'university_owner',
+  'university_admin',
+  'faculty_admin',
+  'department_admin',
+  'admin',
+];
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  student: 'Talaba',
+  teacher: 'O‘qituvchi',
+  university_owner: 'Universitet egasi',
+  university_admin: 'Universitet administratori',
+  faculty_admin: 'Fakultet administratori',
+  department_admin: 'Kafedra administratori',
+  read_only_admin: 'Faqat ko‘rish administratori',
+  platform_admin: 'Platforma administratori',
+  admin: 'Administrator',
+};
+
+export function hasAdminAccess(role?: UserRole | null): boolean {
+  if (!role) return false;
+  return ADMIN_ROLES.includes(role);
+}
+
+export function isPlatformAdminRole(role?: UserRole | null): boolean {
+  return role === 'platform_admin';
+}
+
+export function isUniversityAdminRole(role?: UserRole | null): boolean {
+  return role === 'university_owner' || role === 'university_admin' || role === 'admin' || role === 'platform_admin';
+}
+
+export function isReadOnlyRole(role?: UserRole | null): boolean {
+  return role === 'read_only_admin';
+}
+
+export function canWriteAdmin(role?: UserRole | null): boolean {
+  if (!role) return false;
+  return WRITABLE_ADMIN_ROLES.includes(role);
+}
 
 export type AssignmentType =
   | 'Otrabotka'
@@ -27,6 +90,154 @@ export type MaterialType = 'PDF' | 'DOCX' | 'PPTX' | 'Image' | 'Video' | 'Audio'
 export type AnnouncementLevel = 'university' | 'faculty' | 'group' | 'subject' | 'individual';
 export type CampusCategory = 'Event' | 'Club' | 'Sports' | 'Scholarship' | 'Internship' | 'Job';
 
+export type StudyDocumentType =
+  | 'presentation'
+  | 'independent_work'
+  | 'notes'
+  | 'referat'
+  | 'course_work'
+  | 'lab_work'
+  | 'article'
+  | 'essay'
+  | 'quiz';
+
+export interface StudyDocumentMeta {
+  type: StudyDocumentType;
+  label: string;
+  shortLabel: string;
+  description: string;
+  defaultSections: { heading: string; content: string }[];
+}
+
+export const STUDY_DOCUMENT_TYPES: StudyDocumentMeta[] = [
+  {
+    type: 'presentation',
+    label: 'Prezentatsiya',
+    shortLabel: 'Taqdimot',
+    description: 'Slaydlar rejasi, asosiy fikrlar va nutq matni.',
+    defaultSections: [
+      { heading: '1-slayd: Mavzu va maqsad', content: 'Mavzu nomi, tayyorlovchi talaba va guruh ma’lumotlari.' },
+      { heading: '2-slayd: Asosiy g‘oya', content: 'Muammoning dolzarbligi va qisqa kirish.' },
+      { heading: '3-slayd: Xulosa', content: 'Asosiy natijalar va tavsiyalar.' },
+    ],
+  },
+  {
+    type: 'independent_work',
+    label: 'Mustaqil ish',
+    shortLabel: 'Mustaqil ish',
+    description: 'Reja, nazariy qism, tahlil va xulosa.',
+    defaultSections: [
+      { heading: 'Kirish', content: 'Mavzuning dolzarbligi va o‘rganish maqsadi.' },
+      { heading: 'Asosiy qism', content: 'Nazariy ma’lumotlar, misollar va tahlillar.' },
+      { heading: 'Xulosa', content: 'Olingan natijalar va adabiyotlar ro‘yxati.' },
+    ],
+  },
+  {
+    type: 'notes',
+    label: 'Konspekt',
+    shortLabel: 'Konspekt',
+    description: 'Ma’ruza qisqa qaydlar, ta’riflar va formulalar.',
+    defaultSections: [
+      { heading: 'Asosiy tushunchalar', content: 'Muhim atamalar va qisqa ta’riflar.' },
+      { heading: 'Dars qisqacha mazmuni', content: 'Ma’ruzada ko‘rib chiqilgan asosiy punktlar.' },
+    ],
+  },
+  {
+    type: 'referat',
+    label: 'Referat',
+    shortLabel: 'Referat',
+    description: 'Kirish, boblar, xulosa va manbalar ro‘yxati.',
+    defaultSections: [
+      { heading: 'Kirish', content: 'Mavzuning qisqacha tavsifi va vazifalar.' },
+      { heading: '1-bob: Nazariy asoslar', content: 'Manbalar tahlili va asosiy yondashuvlar.' },
+      { heading: 'Xulosa va foydalanilgan adabiyotlar', content: 'Umumiy xulosalar va havolalar.' },
+    ],
+  },
+  {
+    type: 'course_work',
+    label: 'Kurs ishi',
+    shortLabel: 'Kurs ishi',
+    description: 'Tarkibiy bo‘limlar, loyiha tavsifi va natijalar.',
+    defaultSections: [
+      { heading: 'Mundarija va kirish', content: 'Ishning maqsadi, ob’ekti va predmeti.' },
+      { heading: '1-bob: Mavzu tahlili', content: 'Mavjud yechimlar va adabiyotlar sharhi.' },
+      { heading: '2-bob: Amaliy qism', content: 'Taklif etilayotgan yechim va natijalar.' },
+    ],
+  },
+  {
+    type: 'lab_work',
+    label: 'Laboratoriya ishi',
+    shortLabel: 'Lab ishi',
+    description: 'Ish maqsadi, jihozlar, bajarish tartibi va xulosa.',
+    defaultSections: [
+      { heading: 'Ishning maqsadi', content: 'Ushbu laboratoriya ishida o‘rganiladigan vazifa.' },
+      { heading: 'Bajarish tartibi', content: 'Qadam-baqadam amallar va kuzatishlar.' },
+      { heading: 'Natija va xulosa', content: 'Amaliy natijalar tahlili.' },
+    ],
+  },
+  {
+    type: 'article',
+    label: 'Maqola',
+    shortLabel: 'Maqola',
+    description: 'Annotatsiya, kalit so‘zlar, matn va adabiyotlar.',
+    defaultSections: [
+      { heading: 'Annotatsiya', content: 'Maqola mazmunining qisqacha bayoni.' },
+      { heading: 'Kalit so‘zlar', content: 'Asosiy atamalar (vergul bilan ajratilgan).' },
+      { heading: 'Asosiy matn', content: 'Tadqiqot usuli va asosiy natijalar.' },
+    ],
+  },
+  {
+    type: 'essay',
+    label: 'Esse',
+    shortLabel: 'Esse',
+    description: 'Shaxsiy fikr, argumentlar va yakuniy xulosa.',
+    defaultSections: [
+      { heading: 'Kirish fikri', content: 'Asosiy tezis va mavzuga yondashuv.' },
+      { heading: 'Dalillar', content: 'Fikrni qo‘llab-quvvatlovchi asosiy argumentlar.' },
+      { heading: 'Yakun', content: 'Qisqa va aniq xulosa.' },
+    ],
+  },
+  {
+    type: 'quiz',
+    label: 'Test va savollar',
+    shortLabel: 'Testlar',
+    description: 'O‘z-o‘zini sinash uchun savol-javob varaqasi.',
+    defaultSections: [
+      { heading: '1-savol', content: 'Savol matni\nA) Variant\nB) Variant\nC) Variant\nTo‘g‘ri javob: ' },
+      { heading: '2-savol', content: 'Savol matni\nA) Variant\nB) Variant\nC) Variant\nTo‘g‘ri javob: ' },
+    ],
+  },
+];
+
+export interface StudyDocumentSection {
+  id: string;
+  heading: string;
+  content: string;
+}
+
+export interface StudyDocumentVersion {
+  savedAt: string;
+  summary: string;
+  wordCount: number;
+}
+
+export interface StudyDocument {
+  id: string;
+  ownerId: string;
+  universityId: string;
+  subjectId?: string;
+  subjectTitle?: string;
+  type: StudyDocumentType;
+  title: string;
+  sections: StudyDocumentSection[];
+  tags?: string[];
+  status: 'draft' | 'ready';
+  wordCount: number;
+  versions?: StudyDocumentVersion[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface University {
   id: string;
   name: string;
@@ -45,12 +256,57 @@ export interface Faculty {
   deanName?: string;
 }
 
-export interface Group {
+export interface Department {
   id: string;
   universityId: string;
   facultyId: string;
   name: string;
+  code: string;
+  headName?: string;
+}
+
+export interface StudyProgram {
+  id: string;
+  universityId: string;
+  facultyId: string;
+  departmentId?: string;
+  name: string;
+  code: string;
+  degreeLevel: 'bachelor' | 'master' | 'doctorate';
+  durationYears: number;
+}
+
+export interface AcademicYear {
+  id: string;
+  universityId: string;
+  label: string; // e.g., 2026-2027
+  isCurrent: boolean;
+}
+
+export interface Semester {
+  id: string;
+  universityId: string;
+  academicYearId: string;
+  name: string; // e.g., Bahorgi semestr
+  number: number; // 1 or 2
+  isCurrent: boolean;
+}
+
+export interface Group {
+  id: string;
+  universityId: string;
+  facultyId: string;
+  programId?: string;
+  name: string;
   courseYear: number;
+  studentCount?: number;
+}
+
+export interface Subgroup {
+  id: string;
+  universityId: string;
+  groupId: string;
+  name: string; // e.g., 1-kichik guruh
   studentCount?: number;
 }
 
@@ -58,13 +314,84 @@ export interface Subject {
   id: string;
   universityId: string;
   facultyId?: string;
+  departmentId?: string;
   code: string;
   title: string;
   description?: string;
+  /** Legacy primary teacher field kept for backward compatibility */
   teacherId: string;
   teacherName: string;
   credits?: number;
   groupIds?: string[];
+}
+
+export interface TeachingAssignment {
+  id: string;
+  universityId: string;
+  facultyId?: string;
+  departmentId?: string;
+  subjectId: string;
+  subjectTitle: string;
+  teacherId: string;
+  teacherName: string;
+  assistantTeacherIds?: string[];
+  groupId: string;
+  groupName: string;
+  subgroupId?: string;
+  subgroupName?: string;
+  semesterId?: string;
+  semesterLabel?: string;
+  lessonType: ClassType;
+  status: 'active' | 'archived';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface StudentGroupMembership {
+  id: string;
+  universityId: string;
+  studentId: string;
+  studentName?: string;
+  groupId: string;
+  subgroupId?: string;
+  status: 'active' | 'transferred' | 'archived';
+  assignedBy: string;
+  assignedAt: string;
+}
+
+export interface TeacherInvitation {
+  id: string;
+  universityId: string;
+  facultyId?: string;
+  departmentId?: string;
+  departmentLabel: string;
+  note?: string;
+  /** SHA-256 hex digest of 6-digit code + salt. Plaintext is NEVER stored. */
+  codeHash: string;
+  salt: string;
+  status: 'active' | 'used' | 'revoked' | 'expired';
+  expiresAt: string;
+  maxAttempts: number;
+  attemptCount: number;
+  usedByUid?: string;
+  usedAt?: string;
+  createdByUid: string;
+  createdByName: string;
+  createdAt: string;
+}
+
+export interface ImportHistoryRecord {
+  id: string;
+  universityId: string;
+  entityType: 'users' | 'groups' | 'subjects' | 'timetable';
+  fileName: string;
+  totalRows: number;
+  importedRows: number;
+  skippedRows: number;
+  errorRows: number;
+  importedByUid: string;
+  importedByName: string;
+  createdAt: string;
 }
 
 export interface Classroom {
@@ -83,6 +410,7 @@ export interface UserProfile {
   status: AccountStatus;
   universityId: string;
   facultyId?: string;
+  departmentId?: string;
   groupId?: string;
   groupName?: string;
   department?: string;
@@ -118,11 +446,15 @@ export interface TimetableEntry {
   teacherName: string;
   groupId: string;
   groupName?: string;
+  subgroupId?: string;
+  subgroupName?: string;
+  semesterId?: string;
   dayOfWeek: number; // 1 = Monday ... 6 = Saturday
   startTime: string;
   endTime: string;
   classroom: string;
   classType: ClassType;
+  published?: boolean;
   hasChange?: boolean;
   changeNote?: string;
   originalClassroom?: string;
@@ -140,7 +472,6 @@ export interface Assignment {
   type: AssignmentType;
   instructions?: string;
   dueDate: string;
-  maxScore?: number;
   requireFile?: boolean;
   isTemplate?: boolean;
   targetType: 'group' | 'individual';
@@ -169,8 +500,6 @@ export interface Submission {
   attachmentMeta?: string;
   attemptCount?: number;
   feedback?: string;
-  score?: number;
-  maxScore?: number;
   reviewedBy?: string;
   submittedAt?: string;
   reviewedAt?: string;

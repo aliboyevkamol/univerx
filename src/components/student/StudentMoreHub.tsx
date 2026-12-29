@@ -1,24 +1,38 @@
-import { Award, Bell, BookMarked, CalendarClock, ChevronRight, Compass, MessageSquare, Search, User } from 'lucide-react';
+import {
+  Bell,
+  BookMarked,
+  CalendarClock,
+  ChevronRight,
+  ClipboardList,
+  Compass,
+  GraduationCap,
+  KeyRound,
+  MessageSquare,
+  Search,
+  User,
+} from 'lucide-react';
 import { PageHeader } from '../ui/Primitives';
 
 export function StudentMoreHub({ onOpen }: { onOpen: (section: string) => void }) {
   const items = [
-    { id: 'search', label: 'Qidiruv', desc: 'Fan, topshiriq, material, jadval va eʼlonlar boʻyicha tezkor qidiruv', icon: Search },
-    { id: 'notifications', label: 'Bildirishnomalar', desc: 'Jadval oʻzgarishlari, topshiriq eslatmalari va muhim xabarlar', icon: Bell },
-    { id: 'library', label: 'Oʻquv kutubxonasi', desc: 'Barcha maʼruzalar, taqdimotlar va saqlangan materiallar', icon: BookMarked },
-    { id: 'messages', label: 'Xabarlar', desc: 'Oʻqituvchilar bilan shaxsiy va fan muhokamalari', icon: MessageSquare },
-    { id: 'announcements', label: 'Eʼlonlar', desc: 'Universitet, fakultet va guruh xabarlari', icon: Bell },
-    { id: 'results', label: 'Natijalar', desc: 'Tasdiqlangan natijalar va oʻqituvchi izohlari', icon: Award },
-    { id: 'consultations', label: 'Konsultatsiyalar', desc: 'Oʻqituvchi bilan uchrashuv vaqtini band qilish', icon: CalendarClock },
+    { id: 'assignments', label: 'Topshiriqlar', desc: 'Berilgan topshiriqlar, mustaqil ishlar va otrabotka holati', icon: ClipboardList },
+    { id: 'study', label: 'O‘qish (ishchi muhit)', desc: 'Konspekt, referat, taqdimot va mustaqil ish hujjatlari', icon: GraduationCap },
+    { id: 'search', label: 'Qidiruv', desc: 'Fan, topshiriq, material, jadval va e’lonlar bo‘yicha tezkor qidiruv', icon: Search },
+    { id: 'notifications', label: 'Bildirishnomalar', desc: 'Jadval o‘zgarishlari, topshiriq eslatmalari va muhim xabarlar', icon: Bell },
+    { id: 'library', label: 'O‘quv kutubxonasi', desc: 'Barcha ma’ruzalar, taqdimotlar va saqlangan materiallar', icon: BookMarked },
+    { id: 'messages', label: 'Xabarlar', desc: 'O‘qituvchilar bilan shaxsiy va fan muhokamalari', icon: MessageSquare },
+    { id: 'announcements', label: 'E’lonlar', desc: 'Universitet, fakultet va guruh xabarlari', icon: Bell },
+    { id: 'consultations', label: 'Konsultatsiyalar', desc: 'O‘qituvchi bilan uchrashuv vaqtini band qilish', icon: CalendarClock },
     { id: 'campus', label: 'Kampus va imkoniyatlar', desc: 'Tadbirlar, grantlar, klublar va amaliyotlar', icon: Compass },
-    { id: 'profile', label: 'Profil va sozlamalar', desc: 'Hisob maʼlumotlari, qorongʻi rejim va bildirishnomalar', icon: User },
+    { id: 'verify_teacher', label: 'O‘qituvchi kodi bilan tasdiqlash', desc: 'Ma’muriyat bergan bir martalik 6 xonali kod orqali tasdiqlash', icon: KeyRound },
+    { id: 'profile', label: 'Profil va sozlamalar', desc: 'Hisob ma’lumotlari, qorong‘i rejim va bildirishnomalar', icon: User },
   ];
 
   return (
     <div className="space-y-5 animate-ux-enter max-w-3xl">
       <PageHeader
-        title="Boshqa boʻlimlar"
-        subtitle="Muloqot, eʼlonlar, natijalar, konsultatsiyalar, kampus imkoniyatlari va sozlamalar."
+        title="Boshqa bo‘limlar"
+        subtitle="Topshiriqlar, o‘qish hujjatlari, muloqot, e’lonlar, konsultatsiyalar va sozlamalar."
       />
 
       <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155] rounded-[18px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] overflow-hidden">
@@ -31,7 +45,7 @@ export function StudentMoreHub({ onOpen }: { onOpen: (section: string) => void }
               onClick={() => onOpen(item.id)}
               className="w-full text-left p-4 sm:p-5 flex items-center gap-4 hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors cursor-pointer min-h-[68px]"
             >
-              <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">

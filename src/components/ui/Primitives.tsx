@@ -16,10 +16,10 @@ import {
 import { SubmissionStatus, SUBMISSION_STATUS_META } from '../../types/univerx';
 
 export const inputClass =
-  'w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5] dark:focus:ring-[#818CF8] focus:border-transparent transition-colors';
+  'w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#6366F1] dark:focus:ring-[#818CF8] focus:border-transparent transition-colors';
 
 export const textareaClass =
-  'w-full p-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#4F46E5] dark:focus:ring-[#818CF8] focus:border-transparent transition-colors';
+  'w-full p-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm text-[#0F172A] dark:text-[#F8FAFC] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#6366F1] dark:focus:ring-[#818CF8] focus:border-transparent transition-colors';
 
 export const labelClass =
   'block text-xs font-medium text-[#475569] dark:text-slate-300 mb-1.5';
@@ -36,7 +36,7 @@ export function PrimaryButton({
       className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[12px] text-white text-sm font-semibold transition-all duration-150 active:scale-[0.98] disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap min-h-[44px] ${
         gradient
           ? 'ux-brand-gradient ux-brand-shadow hover:opacity-95'
-          : 'bg-[#4F46E5] hover:bg-[#4338CA] shadow-sm'
+          : 'bg-[#6366F1] hover:bg-[#4F46E5] shadow-sm'
       } ${className}`}
     >
       {children}
@@ -77,7 +77,7 @@ export function SectionHeader({
         <button
           type="button"
           onClick={onAction}
-          className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline transition-colors cursor-pointer whitespace-nowrap"
+          className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline transition-colors cursor-pointer whitespace-nowrap"
         >
           {actionLabel}
         </button>
@@ -98,7 +98,7 @@ export function NotificationButton({
       type="button"
       onClick={onClick}
       aria-label={count > 0 ? `Bildirishnomalar (${count} ta o‘qilmagan)` : 'Bildirishnomalar'}
-      className="relative w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#4F46E5]/50 transition-colors cursor-pointer shrink-0"
+      className="relative w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#6366F1]/50 transition-colors cursor-pointer shrink-0"
     >
       <Bell className="w-[18px] h-[18px]" />
       {count > 0 && (
@@ -137,11 +137,11 @@ export function UniversityInfoCard({
         aria-expanded={expanded}
       >
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
             <Building2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-[#4F46E5] dark:text-[#818CF8]">
+            <p className="text-xs font-medium text-[#6366F1] dark:text-[#818CF8]">
               {semester || 'Faol semestr'}
               {academicYear ? ` · ${academicYear}` : ''}
             </p>
@@ -204,7 +204,7 @@ export function QuickActionCard({
   onClick: () => void;
 }) {
   const toneCls = {
-    indigo: 'bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300',
+    indigo: 'bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300',
     purple: 'bg-[#FAF5FF] dark:bg-purple-500/20 text-[#7E22CE] dark:text-purple-300',
     blue: 'bg-[#DBEAFE] dark:bg-blue-500/20 text-[#1D4ED8] dark:text-blue-300',
     navy: 'bg-[#F1F5F9] dark:bg-slate-800 text-[#0F172A] dark:text-slate-200',
@@ -214,7 +214,7 @@ export function QuickActionCard({
     <button
       type="button"
       onClick={onClick}
-      className="group text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 hover:border-[#4F46E5]/50 active:scale-[0.98] transition-all duration-150 cursor-pointer flex flex-col gap-3 min-h-[104px]"
+      className="group text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 hover:border-[#6366F1]/50 active:scale-[0.98] transition-all duration-150 cursor-pointer flex flex-col gap-3 min-h-[104px]"
     >
       <div className={`w-10 h-10 rounded-[11px] flex items-center justify-center transition-transform duration-150 group-hover:scale-105 ${toneCls}`}>
         <Icon className="w-5 h-5" />
@@ -335,7 +335,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-12 px-6 rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-dashed border-[#CBD5E1] dark:border-[#334155]">
-      <div className="w-12 h-12 rounded-[14px] bg-[#EEF2FF] dark:bg-indigo-500/20 flex items-center justify-center text-[#4F46E5] dark:text-indigo-300 mb-3.5">
+      <div className="w-12 h-12 rounded-[14px] bg-[#EEF2FF] dark:bg-indigo-500/20 flex items-center justify-center text-[#6366F1] dark:text-indigo-300 mb-3.5">
         <Icon className="w-6 h-6" />
       </div>
       <h3 className="font-display text-base font-semibold text-[#0F172A] dark:text-white">
@@ -503,7 +503,7 @@ export function ConfirmationDialog({
           disabled={busy}
           onClick={onConfirm}
           className={`px-4 py-2.5 rounded-[12px] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 min-h-[44px] ${
-            destructive ? 'bg-[#EF4444] hover:bg-red-600' : 'bg-[#4F46E5] hover:bg-[#4338CA]'
+            destructive ? 'bg-[#EF4444] hover:bg-red-600' : 'bg-[#6366F1] hover:bg-[#4F46E5]'
           }`}
         >
           {busy ? 'Bajarilmoqda...' : confirmLabel}
@@ -518,7 +518,7 @@ export function LoadingOverlay({ visible, label = 'O‘zgarishlar saqlanmoqda...
   return (
     <div className="fixed inset-0 z-[70] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4" role="status" aria-live="polite">
       <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] px-6 py-5 shadow-2xl flex items-center gap-3.5">
-        <span className="w-5 h-5 rounded-full border-2 border-[#4F46E5]/25 border-t-[#4F46E5] dark:border-t-[#818CF8] animate-spin" />
+        <span className="w-5 h-5 rounded-full border-2 border-[#6366F1]/25 border-t-[#6366F1] dark:border-t-[#818CF8] animate-spin" />
         <span className="text-sm font-medium text-[#0F172A] dark:text-white">{label}</span>
       </div>
     </div>
@@ -594,7 +594,7 @@ export function Avatar({
   }
   return (
     <div
-      className={`${dims} rounded-[12px] shrink-0 flex items-center justify-center font-display font-bold bg-[#4F46E5] text-white shadow-sm`}
+      className={`${dims} rounded-[12px] shrink-0 flex items-center justify-center font-display font-bold bg-[#6366F1] text-white shadow-sm`}
     >
       {initials}
     </div>

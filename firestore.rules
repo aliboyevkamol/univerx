@@ -9,7 +9,7 @@ service cloud.firestore {
 
     // --- Core helpers ---
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
     function incoming() {
       return request.resource.data;
@@ -27,7 +27,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email == 'aliboyevkamol103@gmail.com';
+      return isVerified() &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'aliboyevkamol103@gmail.com';
     }
     function hasUserDoc() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
@@ -38,11 +41,67 @@ service cloud.firestore {
     function isActiveUser() {
       return isSignedIn() && (isBootstrapAdmin() || (hasUserDoc() && userData().status != 'suspended'));
     }
-    function isAdmin() {
+    function isPlatformAdmin() {
       return isBootstrapAdmin() || (
         isVerified() && hasUserDoc() &&
         userData().status != 'suspended' &&
-        (userData().role == 'admin' || userData().role == 'platform_admin')
+        (userData().role == 'platform_admin' || userData().role == 'admin')
+      );
+    }
+    function sameUniversity(uniId) {
+      return isPlatformAdmin() || (hasUserDoc() && userData().universityId == uniId);
+    }
+    function isReadOnlyAdmin(uniId) {
+      return isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().role == 'read_only_admin' &&
+        userData().universityId == uniId;
+    }
+    function isUniversityManager(uniId) {
+      return isPlatformAdmin() || (
+        isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().universityId == uniId &&
+        userData().role in ['university_owner', 'university_admin']
+      );
+    }
+    function isFacultyManager(uniId, facId) {
+      return isUniversityManager(uniId) || (
+        isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().universityId == uniId &&
+        userData().role == 'faculty_admin' &&
+        ('facultyId' in userData() && userData().facultyId == facId)
+      );
+    }
+    function isDepartmentManager(uniId, deptId) {
+      return isUniversityManager(uniId) || (
+        isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().universityId == uniId &&
+        userData().role == 'department_admin' &&
+        ('departmentId' in userData() && userData().departmentId == deptId)
+      );
+    }
+    function isAnyUniversityAdmin(uniId) {
+      return isUniversityManager(uniId) ||
+        isReadOnlyAdmin(uniId) ||
+        (isVerified() && hasUserDoc() && userData().status != 'suspended' && userData().universityId == uniId &&
+          userData().role in ['faculty_admin', 'department_admin']);
+    }
+    function isWritableAdminInUni(uniId) {
+      return isPlatformAdmin() || (
+        isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().universityId == uniId &&
+        userData().role in ['university_owner', 'university_admin', 'faculty_admin', 'department_admin']
+      );
+    }
+    function isAdmin() {
+      return isPlatformAdmin() || (
+        isVerified() && hasUserDoc() &&
+        userData().status != 'suspended' &&
+        userData().role in ['university_owner', 'university_admin', 'faculty_admin', 'department_admin', 'admin', 'platform_admin']
       );
     }
     function isTeacher() {
@@ -51,9 +110,6 @@ service cloud.firestore {
         userData().status != 'suspended' &&
         userData().role == 'teacher'
       );
-    }
-    function sameUniversity(uniId) {
-      return isAdmin() || (hasUserDoc() && userData().universityId == uniId);
     }
     function validStr(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
@@ -81,12 +137,56 @@ service cloud.firestore {
         optStr(data, 'deanName', 120);
     }
 
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['universityId', 'facultyId', 'name', 'code']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.facultyId, 1, 80) &&
+        validStr(data.name, 2, 140) &&
+        validStr(data.code, 1, 20) &&
+        optStr(data, 'headName', 120);
+    }
+
+    function isValidStudyProgram(data) {
+      return data.keys().hasAll(['universityId', 'facultyId', 'name', 'code', 'degreeLevel', 'durationYears']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.facultyId, 1, 80) &&
+        validStr(data.name, 2, 160) &&
+        validStr(data.code, 1, 30) &&
+        data.degreeLevel in ['bachelor', 'master', 'doctorate'] &&
+        data.durationYears is number && data.durationYears >= 1 && data.durationYears <= 8 &&
+        optStr(data, 'departmentId', 80);
+    }
+
+    function isValidAcademicYear(data) {
+      return data.keys().hasAll(['universityId', 'label', 'isCurrent']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.label, 4, 32) &&
+        data.isCurrent is bool;
+    }
+
+    function isValidSemester(data) {
+      return data.keys().hasAll(['universityId', 'academicYearId', 'name', 'number', 'isCurrent']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.academicYearId, 1, 80) &&
+        validStr(data.name, 2, 60) &&
+        data.number is number && data.number >= 1 && data.number <= 12 &&
+        data.isCurrent is bool;
+    }
+
     function isValidGroup(data) {
       return data.keys().hasAll(['universityId', 'facultyId', 'name', 'courseYear']) &&
         validStr(data.universityId, 1, 80) &&
         validStr(data.facultyId, 1, 80) &&
         validStr(data.name, 2, 40) &&
-        data.courseYear is number && data.courseYear >= 1 && data.courseYear <= 6;
+        data.courseYear is number && data.courseYear >= 1 && data.courseYear <= 6 &&
+        optStr(data, 'programId', 80);
+    }
+
+    function isValidSubgroup(data) {
+      return data.keys().hasAll(['universityId', 'groupId', 'name']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.groupId, 1, 80) &&
+        validStr(data.name, 1, 60);
     }
 
     function isValidSubject(data) {
@@ -98,7 +198,87 @@ service cloud.firestore {
         validStr(data.teacherName, 2, 120) &&
         optStr(data, 'description', 1000) &&
         optStr(data, 'facultyId', 80) &&
+        optStr(data, 'departmentId', 80) &&
         (!('groupIds' in data) || (data.groupIds is list && data.groupIds.size() <= 40));
+    }
+
+    function isValidTeachingAssignment(data) {
+      return data.keys().hasAll(['universityId', 'subjectId', 'subjectTitle', 'teacherId', 'teacherName', 'groupId', 'groupName', 'lessonType', 'status']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.subjectId, 1, 80) &&
+        validStr(data.subjectTitle, 2, 140) &&
+        validStr(data.teacherId, 1, 128) &&
+        validStr(data.teacherName, 2, 120) &&
+        validStr(data.groupId, 1, 80) &&
+        validStr(data.groupName, 1, 60) &&
+        data.lessonType in ["Ma'ruza", 'Amaliy', 'Laboratoriya', 'Seminar'] &&
+        data.status in ['active', 'archived'] &&
+        optStr(data, 'facultyId', 80) &&
+        optStr(data, 'departmentId', 80) &&
+        optStr(data, 'subgroupId', 80) &&
+        optStr(data, 'subgroupName', 60) &&
+        optStr(data, 'semesterId', 80) &&
+        optStr(data, 'semesterLabel', 60) &&
+        (!('assistantTeacherIds' in data) || (data.assistantTeacherIds is list && data.assistantTeacherIds.size() <= 20));
+    }
+
+    function isValidStudentGroupMembership(data) {
+      return data.keys().hasAll(['universityId', 'studentId', 'groupId', 'status', 'assignedBy', 'assignedAt']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.studentId, 1, 128) &&
+        validStr(data.groupId, 1, 80) &&
+        data.status in ['active', 'transferred', 'archived'] &&
+        validStr(data.assignedBy, 1, 128) &&
+        validStr(data.assignedAt, 4, 40) &&
+        optStr(data, 'subgroupId', 80) &&
+        optStr(data, 'studentName', 120);
+    }
+
+    function isValidTeacherInvitation(data) {
+      return data.keys().hasAll(['universityId', 'departmentLabel', 'codeHash', 'salt', 'status', 'expiresAt', 'maxAttempts', 'attemptCount', 'createdByUid', 'createdByName', 'createdAt']) &&
+        validStr(data.universityId, 1, 80) &&
+        validStr(data.departmentLabel, 2, 120) &&
+        validStr(data.codeHash, 64, 64) &&
+        validStr(data.salt, 16, 64) &&
+        data.status in ['active', 'used', 'revoked', 'expired'] &&
+        validStr(data.expiresAt, 4, 40) &&
+        data.maxAttempts is number && data.maxAttempts >= 1 && data.maxAttempts <= 10 &&
+        data.attemptCount is number && data.attemptCount >= 0 &&
+        validStr(data.createdByUid, 1, 128) &&
+        validStr(data.createdByName, 1, 120) &&
+        validStr(data.createdAt, 4, 40) &&
+        optStr(data, 'facultyId', 80) &&
+        optStr(data, 'departmentId', 80) &&
+        optStr(data, 'note', 180) &&
+        !('code' in data) &&
+        !('plaintextCode' in data);
+    }
+
+    function isValidStudyDocument(data) {
+      return data.keys().hasAll(['ownerId', 'universityId', 'type', 'title', 'sections', 'status', 'wordCount', 'createdAt', 'updatedAt']) &&
+        validStr(data.ownerId, 1, 128) &&
+        validStr(data.universityId, 1, 80) &&
+        data.type in ['presentation', 'independent_work', 'notes', 'referat', 'course_work', 'lab_work', 'article', 'essay', 'quiz'] &&
+        validStr(data.title, 1, 200) &&
+        data.sections is list && data.sections.size() <= 80 &&
+        data.status in ['draft', 'ready'] &&
+        data.wordCount is number && data.wordCount >= 0 && data.wordCount <= 200000 &&
+        validStr(data.createdAt, 4, 40) &&
+        validStr(data.updatedAt, 4, 40) &&
+        optStr(data, 'subjectId', 80) &&
+        optStr(data, 'subjectTitle', 140);
+    }
+
+    function isValidImportHistory(data) {
+      return data.keys().hasAll(['universityId', 'entityType', 'fileName', 'totalRows', 'importedRows', 'skippedRows', 'errorRows', 'importedByUid', 'importedByName', 'createdAt']) &&
+        validStr(data.universityId, 1, 80) &&
+        data.entityType in ['users', 'groups', 'subjects', 'timetable'] &&
+        validStr(data.fileName, 1, 180) &&
+        data.totalRows is number && data.importedRows is number &&
+        data.skippedRows is number && data.errorRows is number &&
+        validStr(data.importedByUid, 1, 128) &&
+        validStr(data.importedByName, 1, 120) &&
+        validStr(data.createdAt, 4, 40);
     }
 
     function isValidClassroom(data) {
@@ -111,13 +291,14 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'universityId']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'role', 'status', 'universityId', 'facultyId', 'groupId', 'groupName', 'department', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'status', 'universityId', 'facultyId', 'departmentId', 'groupId', 'groupName', 'department', 'photoURL', 'createdAt', 'updatedAt']) &&
         validStr(data.uid, 1, 128) &&
         validStr(data.displayName, 2, 120) &&
-        data.role in ['student', 'teacher', 'admin', 'platform_admin'] &&
+        data.role in ['student', 'teacher', 'university_owner', 'university_admin', 'faculty_admin', 'department_admin', 'read_only_admin', 'platform_admin', 'admin'] &&
         data.status in ['active', 'pending', 'suspended'] &&
         validStr(data.universityId, 1, 80) &&
         optStr(data, 'facultyId', 80) &&
+        optStr(data, 'departmentId', 80) &&
         optStr(data, 'groupId', 80) &&
         optStr(data, 'groupName', 40) &&
         optStr(data, 'department', 100) &&
@@ -178,7 +359,9 @@ service cloud.firestore {
         optStr(data, 'feedback', 2000) &&
         optStr(data, 'attachmentUrl', 600) &&
         optStr(data, 'attachmentName', 180) &&
-        optStr(data, 'attachmentMeta', 160);
+        optStr(data, 'attachmentMeta', 160) &&
+        !('score' in data) &&
+        !('maxScore' in data);
     }
 
     function isValidMaterial(data) {
@@ -259,119 +442,241 @@ service cloud.firestore {
 
     match /meta/{docId} {
       allow get: if isSignedIn() && isValidId(docId);
-      allow create, update: if isAdmin() && isValidId(docId);
+      allow create, update: if isPlatformAdmin() && isValidId(docId);
     }
 
     match /universities/{universityId} {
       allow get: if isSignedIn() && isValidId(universityId);
       allow list: if isSignedIn();
-      allow create, update: if isAdmin() && isValidId(universityId) && isValidUniversity(incoming());
-      allow delete: if isAdmin() && isValidId(universityId);
+      allow create, delete: if isPlatformAdmin() && isValidId(universityId);
+      allow update: if isUniversityManager(universityId) && isValidId(universityId) && isValidUniversity(incoming());
     }
 
     match /faculties/{facultyId} {
       allow get: if isActiveUser() && isValidId(facultyId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if isAdmin() && isValidId(facultyId) && isValidFaculty(incoming());
-      allow update: if isAdmin() && isValidId(facultyId) && isValidFaculty(incoming());
-      allow delete: if isAdmin() && isValidId(facultyId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isUniversityManager(incoming().universityId) && isValidId(facultyId) && isValidFaculty(incoming());
+      allow update: if isUniversityManager(existing().universityId) && incoming().universityId == existing().universityId && isValidId(facultyId) && isValidFaculty(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(facultyId);
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isActiveUser() && isValidId(departmentId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isFacultyManager(incoming().universityId, incoming().facultyId) && isValidId(departmentId) && isValidDepartment(incoming());
+      allow update: if isFacultyManager(existing().universityId, existing().facultyId) && incoming().universityId == existing().universityId && isValidId(departmentId) && isValidDepartment(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(departmentId);
+    }
+
+    match /studyPrograms/{programId} {
+      allow get: if isActiveUser() && isValidId(programId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isFacultyManager(incoming().universityId, incoming().facultyId) && isValidId(programId) && isValidStudyProgram(incoming());
+      allow update: if isFacultyManager(existing().universityId, existing().facultyId) && incoming().universityId == existing().universityId && isValidId(programId) && isValidStudyProgram(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(programId);
+    }
+
+    match /academicYears/{yearId} {
+      allow get: if isActiveUser() && isValidId(yearId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isUniversityManager(incoming().universityId) && isValidId(yearId) && isValidAcademicYear(incoming());
+      allow update: if isUniversityManager(existing().universityId) && incoming().universityId == existing().universityId && isValidId(yearId) && isValidAcademicYear(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(yearId);
+    }
+
+    match /semesters/{semesterId} {
+      allow get: if isActiveUser() && isValidId(semesterId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isUniversityManager(incoming().universityId) && isValidId(semesterId) && isValidSemester(incoming());
+      allow update: if isUniversityManager(existing().universityId) && incoming().universityId == existing().universityId && isValidId(semesterId) && isValidSemester(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(semesterId);
     }
 
     match /groups/{groupId} {
       allow get: if isActiveUser() && isValidId(groupId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if isAdmin() && isValidId(groupId) && isValidGroup(incoming());
-      allow update: if isAdmin() && isValidId(groupId) && isValidGroup(incoming());
-      allow delete: if isAdmin() && isValidId(groupId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isFacultyManager(incoming().universityId, incoming().facultyId) && isValidId(groupId) && isValidGroup(incoming());
+      allow update: if isFacultyManager(existing().universityId, existing().facultyId) && incoming().universityId == existing().universityId && isValidId(groupId) && isValidGroup(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(groupId);
+    }
+
+    match /subgroups/{subgroupId} {
+      allow get: if isActiveUser() && isValidId(subgroupId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isWritableAdminInUni(incoming().universityId) && isValidId(subgroupId) && isValidSubgroup(incoming());
+      allow update: if isWritableAdminInUni(existing().universityId) && incoming().universityId == existing().universityId && isValidId(subgroupId) && isValidSubgroup(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(subgroupId);
     }
 
     match /subjects/{subjectId} {
       allow get: if isActiveUser() && isValidId(subjectId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if isAdmin() && isValidId(subjectId) && isValidSubject(incoming());
-      allow update: if (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid)) &&
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isWritableAdminInUni(incoming().universityId) && isValidId(subjectId) && isValidSubject(incoming());
+      allow update: if (isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().teacherId == request.auth.uid && incoming().universityId == existing().universityId)) &&
         isValidId(subjectId) && isValidSubject(incoming());
-      allow delete: if isAdmin() && isValidId(subjectId);
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(subjectId);
+    }
+
+    match /teachingAssignments/{taId} {
+      allow get: if isActiveUser() && isValidId(taId) && sameUniversity(existing().universityId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isWritableAdminInUni(incoming().universityId) && isValidId(taId) && isValidTeachingAssignment(incoming());
+      allow update: if isWritableAdminInUni(existing().universityId) && incoming().universityId == existing().universityId && isValidId(taId) && isValidTeachingAssignment(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(taId);
+    }
+
+    match /studentGroupMemberships/{membershipId} {
+      allow get: if isActiveUser() && isValidId(membershipId) && (
+        existing().studentId == request.auth.uid || isAnyUniversityAdmin(existing().universityId)
+      );
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isWritableAdminInUni(incoming().universityId) && isValidId(membershipId) && isValidStudentGroupMembership(incoming());
+      allow update: if isWritableAdminInUni(existing().universityId) && incoming().universityId == existing().universityId && isValidId(membershipId) && isValidStudentGroupMembership(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(membershipId);
+    }
+
+    // Teacher Invitations: strictly admin-only. Plaintext codes are NEVER stored.
+    // Verification/consumption happens solely in Cloud Functions (`firebase-admin`).
+    match /teacherInvitations/{invitationId} {
+      allow get: if isValidId(invitationId) && isAnyUniversityAdmin(existing().universityId);
+      allow list: if isPlatformAdmin() || (isVerified() && hasUserDoc() && userData().status != 'suspended' &&
+        userData().role in ['university_owner', 'university_admin', 'faculty_admin', 'department_admin', 'read_only_admin'] &&
+        resource.data.universityId == userData().universityId);
+      allow create: if isUniversityManager(incoming().universityId) && isValidId(invitationId) &&
+        isValidTeacherInvitation(incoming()) &&
+        incoming().status == 'active' &&
+        incoming().createdByUid == request.auth.uid;
+      allow update: if isUniversityManager(existing().universityId) && isValidId(invitationId) &&
+        incoming().universityId == existing().universityId &&
+        incoming().codeHash == existing().codeHash &&
+        incoming().salt == existing().salt &&
+        incoming().status == 'revoked' &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    // Rate-limit tracking collection is server-only (Cloud Functions)
+    match /teacherVerifyAttempts/{userId} {
+      allow read, write: if false;
+    }
+
+    // Study workspace documents: strictly private to the owning student/user
+    match /studyDocuments/{docId} {
+      allow get: if isActiveUser() && isValidId(docId) && existing().ownerId == request.auth.uid;
+      allow list: if isActiveUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isActiveUser() && isValidId(docId) &&
+        isValidStudyDocument(incoming()) &&
+        incoming().ownerId == request.auth.uid;
+      allow update: if isActiveUser() && isValidId(docId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().universityId == existing().universityId &&
+        isValidStudyDocument(incoming());
+      allow delete: if isActiveUser() && isValidId(docId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /importHistory/{recordId} {
+      allow get: if isValidId(recordId) && isAnyUniversityAdmin(existing().universityId);
+      allow list: if isPlatformAdmin() || (isVerified() && hasUserDoc() && userData().status != 'suspended' &&
+        userData().role in ['university_owner', 'university_admin', 'faculty_admin', 'department_admin', 'read_only_admin'] &&
+        resource.data.universityId == userData().universityId);
+      allow create: if isUniversityManager(incoming().universityId) && isValidId(recordId) &&
+        isValidImportHistory(incoming()) &&
+        incoming().importedByUid == request.auth.uid;
+      allow update, delete: if false;
     }
 
     match /classrooms/{classroomId} {
       allow get: if isActiveUser() && isValidId(classroomId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create, update: if isAdmin() && isValidId(classroomId) && isValidClassroom(incoming());
-      allow delete: if isAdmin() && isValidId(classroomId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create, update: if isWritableAdminInUni(incoming().universityId) && isValidId(classroomId) && isValidClassroom(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(classroomId);
     }
 
     match /users/{userId} {
-      allow get: if isActiveUser() && isValidId(userId) && (isOwner(userId) || isAdmin() || sameUniversity(existing().universityId));
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      // Allow self get BEFORE user document exists so bootstrap can read/create own profile
+      allow get: if isSignedIn() && isValidId(userId) && (
+        isOwner(userId) ||
+        isPlatformAdmin() ||
+        (isActiveUser() && resource != null && sameUniversity(existing().universityId))
+      );
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
       allow create: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
-        (isAdmin()) ||
+        isPlatformAdmin() ||
         (isOwner(userId) && incoming().uid == request.auth.uid && incoming().role == 'student' && incoming().status == 'active') ||
         (isBootstrapAdmin() && isOwner(userId) && incoming().uid == request.auth.uid)
       );
+      // Students CANNOT modify role, status, universityId, facultyId, departmentId, groupId, or groupName!
       allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
-        isAdmin() ||
+        isPlatformAdmin() ||
+        (isUniversityManager(existing().universityId) &&
+          incoming().universityId == existing().universityId &&
+          !(incoming().role in ['platform_admin', 'admin'])) ||
         (isOwner(userId) &&
           incoming().uid == existing().uid &&
           incoming().role == existing().role &&
           incoming().status == existing().status &&
           incoming().universityId == existing().universityId &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'facultyId', 'groupId', 'groupName', 'department', 'photoURL', 'updatedAt']))
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
       );
-      allow delete: if isAdmin() && isValidId(userId);
+      allow delete: if isPlatformAdmin() && isValidId(userId);
     }
 
     match /userPrivate/{userId} {
-      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isValidId(userId) && isValidUserPrivate(incoming()) && (
-        isAdmin() || (isOwner(userId) && incoming().uid == request.auth.uid)
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isPlatformAdmin());
+      allow list: if isSignedIn() && isPlatformAdmin();
+      allow create: if isSignedIn() && isValidId(userId) && isValidUserPrivate(incoming()) && (
+        isPlatformAdmin() || (isOwner(userId) && incoming().uid == request.auth.uid)
       );
-      allow update: if isValidId(userId) && isValidUserPrivate(incoming()) && (
-        isAdmin() || (isOwner(userId) && incoming().uid == existing().uid)
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserPrivate(incoming()) && (
+        isPlatformAdmin() || (isOwner(userId) && incoming().uid == existing().uid)
       );
     }
 
     match /timetableEntries/{entryId} {
       allow get: if isActiveUser() && isValidId(entryId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if isAdmin() && isValidId(entryId) && isValidTimetable(incoming());
-      allow update: if isAdmin() && isValidId(entryId) && isValidTimetable(incoming());
-      allow delete: if isAdmin() && isValidId(entryId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if isWritableAdminInUni(incoming().universityId) && isValidId(entryId) && isValidTimetable(incoming());
+      allow update: if isWritableAdminInUni(existing().universityId) && incoming().universityId == existing().universityId && isValidId(entryId) && isValidTimetable(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(entryId);
     }
 
     match /assignments/{assignmentId} {
       allow get: if isActiveUser() && isValidId(assignmentId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if (isAdmin() || isTeacher()) && isValidId(assignmentId) && isValidAssignment(incoming()) &&
-        (isAdmin() || incoming().teacherId == request.auth.uid);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if (isWritableAdminInUni(incoming().universityId) || isTeacher()) && isValidId(assignmentId) && isValidAssignment(incoming()) &&
+        (isAdmin() || (incoming().teacherId == request.auth.uid && sameUniversity(incoming().universityId)));
       allow update: if isValidId(assignmentId) && isValidAssignment(incoming()) && (
-        isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid && incoming().teacherId == existing().teacherId)
+        isWritableAdminInUni(existing().universityId) ||
+        (isTeacher() && existing().teacherId == request.auth.uid && incoming().teacherId == existing().teacherId && incoming().universityId == existing().universityId)
       );
-      allow delete: if isValidId(assignmentId) && (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
+      allow delete: if isValidId(assignmentId) && (isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().teacherId == request.auth.uid));
     }
 
     match /submissions/{submissionId} {
       allow get: if isActiveUser() && isValidId(submissionId) && (
-        isAdmin() ||
+        isAnyUniversityAdmin(existing().universityId) ||
         existing().studentId == request.auth.uid ||
         existing().teacherId == request.auth.uid
       );
       allow list: if isActiveUser() && (
-        isAdmin() ||
+        isPlatformAdmin() ||
         resource.data.studentId == request.auth.uid ||
-        resource.data.teacherId == request.auth.uid
+        resource.data.teacherId == request.auth.uid ||
+        isAnyUniversityAdmin(resource.data.universityId)
       );
       allow create: if isActiveUser() && isValidId(submissionId) && isValidSubmission(incoming()) && (
-        isAdmin() ||
-        (incoming().studentId == request.auth.uid && incoming().status in ['in_progress', 'submitted'] && !('score' in incoming()))
+        isWritableAdminInUni(incoming().universityId) ||
+        (incoming().studentId == request.auth.uid &&
+          incoming().status in ['in_progress', 'submitted'] &&
+          sameUniversity(incoming().universityId))
       );
       allow update: if isActiveUser() && isValidId(submissionId) && isValidSubmission(incoming()) && (
-        isAdmin() ||
+        isWritableAdminInUni(existing().universityId) ||
         (isTeacher() && existing().teacherId == request.auth.uid &&
           incoming().studentId == existing().studentId &&
           incoming().assignmentId == existing().assignmentId &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'feedback', 'score', 'reviewedBy', 'reviewedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'feedback', 'reviewedBy', 'reviewedAt'])) ||
         (existing().studentId == request.auth.uid &&
           existing().status in ['assigned', 'in_progress', 'revision_requested'] &&
           incoming().studentId == existing().studentId &&
@@ -379,59 +684,60 @@ service cloud.firestore {
           incoming().status in ['in_progress', 'submitted'] &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'explanation', 'attachmentUrl', 'attachmentName', 'attachmentMeta', 'attemptCount', 'submittedAt']))
       );
-      allow delete: if isAdmin() && isValidId(submissionId);
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(submissionId);
     }
 
     match /learningMaterials/{materialId} {
       allow get: if isActiveUser() && isValidId(materialId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if (isAdmin() || isTeacher()) && isValidId(materialId) && isValidMaterial(incoming());
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if (isWritableAdminInUni(incoming().universityId) || (isTeacher() && sameUniversity(incoming().universityId))) && isValidId(materialId) && isValidMaterial(incoming());
       allow update: if isValidId(materialId) && isValidMaterial(incoming()) && (
-        isAdmin() || (isTeacher() && existing().uploadedBy == request.auth.uid)
+        isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().uploadedBy == request.auth.uid)
       );
-      allow delete: if isValidId(materialId) && (isAdmin() || (isTeacher() && existing().uploadedBy == request.auth.uid));
+      allow delete: if isValidId(materialId) && (isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().uploadedBy == request.auth.uid));
     }
 
     match /conversations/{conversationId} {
-      allow get: if isActiveUser() && isValidId(conversationId) && (isAdmin() || request.auth.uid in existing().memberIds);
-      allow list: if isActiveUser() && (isAdmin() || request.auth.uid in resource.data.memberIds);
+      allow get: if isActiveUser() && isValidId(conversationId) && (isAnyUniversityAdmin(existing().universityId) || request.auth.uid in existing().memberIds);
+      allow list: if isActiveUser() && (isPlatformAdmin() || request.auth.uid in resource.data.memberIds || isAnyUniversityAdmin(resource.data.universityId));
       allow create: if isActiveUser() && isValidId(conversationId) && isValidConversation(incoming()) &&
-        (isAdmin() || request.auth.uid in incoming().memberIds);
+        sameUniversity(incoming().universityId) &&
+        (isWritableAdminInUni(incoming().universityId) || request.auth.uid in incoming().memberIds);
       allow update: if isActiveUser() && isValidId(conversationId) && isValidConversation(incoming()) &&
-        (isAdmin() || (request.auth.uid in existing().memberIds &&
+        (isWritableAdminInUni(existing().universityId) || (request.auth.uid in existing().memberIds &&
           incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'lastMessageAt'])));
-      allow delete: if isAdmin() && isValidId(conversationId);
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(conversationId);
 
       match /messages/{messageId} {
         allow get: if isActiveUser() && isValidId(conversationId) && isValidId(messageId) &&
-          (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
+          (isPlatformAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
         allow list: if isActiveUser() && isValidId(conversationId) &&
-          (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
+          (isPlatformAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
         allow create: if isActiveUser() && isValidId(conversationId) && isValidId(messageId) && isValidMessage(incoming()) &&
           incoming().conversationId == conversationId &&
           incoming().senderId == request.auth.uid &&
-          (isAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
-        allow delete: if isAdmin() && isValidId(conversationId) && isValidId(messageId);
+          (isPlatformAdmin() || request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds);
+        allow delete: if isPlatformAdmin() && isValidId(conversationId) && isValidId(messageId);
       }
     }
 
     match /announcements/{announcementId} {
       allow get: if isActiveUser() && isValidId(announcementId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if (isAdmin() || isTeacher()) && isValidId(announcementId) && isValidAnnouncement(incoming()) &&
-        (isAdmin() || (incoming().authorId == request.auth.uid && incoming().level in ['group', 'subject', 'individual']));
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if (isWritableAdminInUni(incoming().universityId) || isTeacher()) && isValidId(announcementId) && isValidAnnouncement(incoming()) &&
+        (isWritableAdminInUni(incoming().universityId) || (incoming().authorId == request.auth.uid && incoming().level in ['group', 'subject', 'individual'] && sameUniversity(incoming().universityId)));
       allow update: if isValidId(announcementId) && isValidAnnouncement(incoming()) && (
-        isAdmin() || (isTeacher() && existing().authorId == request.auth.uid)
+        isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().authorId == request.auth.uid)
       );
-      allow delete: if isValidId(announcementId) && (isAdmin() || (isTeacher() && existing().authorId == request.auth.uid));
+      allow delete: if isValidId(announcementId) && (isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().authorId == request.auth.uid));
     }
 
     match /consultations/{slotId} {
       allow get: if isActiveUser() && isValidId(slotId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create: if (isAdmin() || isTeacher()) && isValidId(slotId) && isValidConsultation(incoming());
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create: if (isWritableAdminInUni(incoming().universityId) || (isTeacher() && sameUniversity(incoming().universityId))) && isValidId(slotId) && isValidConsultation(incoming());
       allow update: if isActiveUser() && isValidId(slotId) && isValidConsultation(incoming()) && (
-        isAdmin() ||
+        isWritableAdminInUni(existing().universityId) ||
         (isTeacher() && existing().teacherId == request.auth.uid) ||
         (existing().status == 'available' && incoming().status == 'booked' &&
           incoming().bookedByStudentId == request.auth.uid &&
@@ -440,19 +746,23 @@ service cloud.firestore {
           incoming().status == 'available' &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookedByStudentId', 'bookedByStudentName', 'note']))
       );
-      allow delete: if isValidId(slotId) && (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
+      allow delete: if isValidId(slotId) && (isWritableAdminInUni(existing().universityId) || (isTeacher() && existing().teacherId == request.auth.uid));
     }
 
     match /campusEvents/{eventId} {
       allow get: if isActiveUser() && isValidId(eventId) && sameUniversity(existing().universityId);
-      allow list: if isActiveUser() && (isAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
-      allow create, update: if isAdmin() && isValidId(eventId) && isValidCampusEvent(incoming());
-      allow delete: if isAdmin() && isValidId(eventId);
+      allow list: if isActiveUser() && (isPlatformAdmin() || (hasUserDoc() && resource.data.universityId == userData().universityId));
+      allow create, update: if isWritableAdminInUni(incoming().universityId) && isValidId(eventId) && isValidCampusEvent(incoming());
+      allow delete: if isUniversityManager(existing().universityId) && isValidId(eventId);
     }
 
     match /auditLogs/{logId} {
-      allow get, list: if isAdmin();
-      allow create: if (isAdmin() || isTeacher()) && isValidId(logId) && isValidAuditLog(incoming()) &&
+      allow get: if isValidId(logId) && isAnyUniversityAdmin(existing().universityId);
+      allow list: if isPlatformAdmin() || (isVerified() && hasUserDoc() && userData().status != 'suspended' &&
+        userData().role in ['university_owner', 'university_admin', 'faculty_admin', 'department_admin', 'read_only_admin'] &&
+        resource.data.universityId == userData().universityId);
+      allow create: if (isWritableAdminInUni(incoming().universityId) || (isTeacher() && sameUniversity(incoming().universityId))) &&
+        isValidId(logId) && isValidAuditLog(incoming()) &&
         incoming().actorId == request.auth.uid;
       allow update, delete: if false;
     }

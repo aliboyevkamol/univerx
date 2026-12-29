@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
-import { Calendar, Edit2, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calendar, Edit2, Plus, Search, Trash2 } from 'lucide-react';
 import { db, getFriendlyError } from '../../lib/firebase';
 import { writeAuditLog } from '../../lib/dataService';
+import { detectTimetableConflicts } from '../../lib/security';
 import { useApp } from '../AppContext';
 import { ClassType, DAY_NAMES, DAY_SHORT, TimetableEntry } from '../../types/univerx';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../ui/Primitives';
 
 export function AdminTimetable() {
-  const { profile, subjects, groups, timetable, refreshData, showToast } = useApp();
+  const { profile, canAdminWrite, subjects, groups, timetable, refreshData, showToast } = useApp();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TimetableEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TimetableEntry | null>(null);
@@ -31,7 +32,47 @@ export function AdminTimetable() {
   const [endTime, setEndTime] = useState('09:50');
   const [classroom, setClassroom] = useState('A-bino, 204');
   const [classType, setClassType] = useState<ClassType>("Ma'ruza");
+  const [published, setPublished] = useState(true);
   const [changeNote, setChangeNote] = useState('');
+
+  // Live conflict detection inside the create/edit modal
+  const liveConflicts = useMemo(() => {
+    if (!modalOpen || !profile) return [];
+    const sub = subjects.find((s) => s.id === subjectId);
+    const grp = groups.find((g) => g.id === groupId);
+    if (!sub || !grp) return [];
+    return detectTimetableConflicts(
+      {
+        id: editing?.id,
+        universityId: profile.universityId,
+        subjectId: sub.id,
+        subjectTitle: sub.title,
+        teacherId: sub.teacherId,
+        teacherName: sub.teacherName,
+        groupId: grp.id,
+        groupName: grp.name,
+        dayOfWeek: Number(dayOfWeek),
+        startTime,
+        endTime,
+        classroom: classroom.trim(),
+        classType,
+      },
+      timetable
+    );
+  }, [modalOpen, profile, subjects, groups, subjectId, groupId, dayOfWeek, startTime, endTime, classroom, classType, editing, timetable]);
+
+  // Global conflict count across existing timetable
+  const totalConflicts = useMemo(() => {
+    const found = new Set<string>();
+    for (const entry of timetable) {
+      const cs = detectTimetableConflicts(entry, timetable);
+      cs.forEach((c) => {
+        const pair = [entry.id, c.withEntryId].sort().join('::');
+        found.add(`${c.kind}:${pair}`);
+      });
+    }
+    return found.size;
+  }, [timetable]);
 
   const openCreate = () => {
     setEditing(null);
@@ -42,6 +83,7 @@ export function AdminTimetable() {
     setEndTime('09:50');
     setClassroom('A-bino, 204');
     setClassType("Ma'ruza");
+    setPublished(true);
     setChangeNote('');
     setModalOpen(true);
   };
@@ -55,17 +97,26 @@ export function AdminTimetable() {
     setEndTime(entry.endTime);
     setClassroom(entry.classroom);
     setClassType(entry.classType);
+    setPublished(entry.published !== false);
     setChangeNote(entry.changeNote || '');
     setModalOpen(true);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
+    if (!profile || !canAdminWrite) return;
+    if (endTime <= startTime) {
+      showToast('Tugash vaqti boshlanish vaqtidan kechroq bo‘lishi kerak.', 'error');
+      return;
+    }
     const sub = subjects.find((s) => s.id === subjectId);
     const grp = groups.find((g) => g.id === groupId);
     if (!sub || !grp) {
       showToast('Avval fanlar va guruhlarni yarating.', 'error');
+      return;
+    }
+    if (liveConflicts.length > 0) {
+      showToast('Jadval to‘qnashuvi mavjud! Iltimos, vaqt, xona yoki guruhni o‘zgartiring.', 'error');
       return;
     }
 
@@ -85,6 +136,7 @@ export function AdminTimetable() {
           endTime,
           classroom: classroom.trim(),
           classType,
+          published,
           hasChange: roomChanged || !!changeNote.trim(),
           originalClassroom: roomChanged ? editing.classroom : editing.originalClassroom || '',
           originalTime: `${editing.startTime} – ${editing.endTime}`,
@@ -107,6 +159,7 @@ export function AdminTimetable() {
           endTime,
           classroom: classroom.trim(),
           classType,
+          published,
           hasChange: false,
         });
         await writeAuditLog(profile, 'timetable.created', 'timetable', `${grp.name} uchun ${sub.title} qo‘shildi`, id);
@@ -120,7 +173,7 @@ export function AdminTimetable() {
   };
 
   const confirmDelete = async () => {
-    if (!profile || !deleteTarget) return;
+    if (!profile || !deleteTarget || !canAdminWrite) return;
     setDeleting(true);
     try {
       await deleteDoc(doc(db, 'timetableEntries', deleteTarget.id));
@@ -154,18 +207,29 @@ export function AdminTimetable() {
     <div className="space-y-6 animate-ux-enter">
       <PageHeader
         title="Dars jadvalini boshqarish"
-        subtitle="Darslarni rejalashtiring va auditoriya yoki vaqt o‘zgarishlarini asl/yangilangan tarix bilan saqlang."
+        subtitle="Avtomatik xona, o‘qituvchi va guruh to‘qnashuvi tekshiruvi bilan jadvalni rejalashtiring."
         action={
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
-          >
-            <Plus className="w-4 h-4" />
-            Dars qo‘shish
-          </button>
+          canAdminWrite ? (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
+            >
+              <Plus className="w-4 h-4" />
+              Dars qo‘shish
+            </button>
+          ) : undefined
         }
       />
+
+      {totalConflicts > 0 && (
+        <div className="rounded-[14px] bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 p-4 flex items-start gap-2.5 text-xs text-[#B45309] dark:text-amber-200">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            Mavjud jadvalda <strong>{totalConflicts}</strong> ta to‘qnashuv (bir vaqtda bir xil xona, o‘qituvchi yoki guruh) aniqlandi. Tahrirlash orqali tuzating.
+          </span>
+        </div>
+      )}
 
       {/* Qidiruv va kun filtri */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -216,51 +280,73 @@ export function AdminTimetable() {
           icon={Calendar}
           title="Jadval yozuvlari topilmadi"
           description="Qidiruv yoki kun filtrini o‘zgartiring, yoki yangi dars qo‘shing."
-          actionLabel="Dars qo‘shish"
-          onAction={openCreate}
+          actionLabel={canAdminWrite ? 'Dars qo‘shish' : undefined}
+          onAction={canAdminWrite ? openCreate : undefined}
         />
       ) : (
         <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#E2E8F0] dark:divide-[#334155] overflow-hidden">
-          {filtered.map((t) => (
-            <div key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5 min-w-0">
-                <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{DAY_NAMES[t.dayOfWeek]}</span> ·{' '}
-                  <span className="font-mono-num tabular-nums">{t.startTime}–{t.endTime}</span> · {t.groupName} · {t.classType}
-                </p>
-                <p className="font-semibold text-sm text-[#0F172A] dark:text-white truncate">{t.subjectTitle}</p>
-                <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{t.classroom} · {t.teacherName}</p>
-                {t.hasChange && (
-                  <p className="text-xs text-[#B45309] dark:text-[#FBBF24]">
-                    O‘zgartirilgan: {t.originalClassroom} · {t.changeNote}
+          {filtered.map((t) => {
+            const entryConflicts = detectTimetableConflicts(t, timetable);
+            return (
+              <div key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
+                    <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">{DAY_NAMES[t.dayOfWeek]}</span> ·{' '}
+                    <span className="font-mono-num tabular-nums">{t.startTime}–{t.endTime}</span> · {t.groupName} · {t.classType}
+                    {t.published === false ? ' · Qoralama' : ''}
                   </p>
+                  <p className="font-semibold text-sm text-[#0F172A] dark:text-white truncate">{t.subjectTitle}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{t.classroom} · {t.teacherName}</p>
+                  {t.hasChange && (
+                    <p className="text-xs text-[#B45309] dark:text-[#FBBF24]">
+                      O‘zgartirilgan: {t.originalClassroom} · {t.changeNote}
+                    </p>
+                  )}
+                  {entryConflicts.length > 0 && (
+                    <p className="text-xs font-medium text-[#EF4444]">
+                      To‘qnashuv: {entryConflicts[0].message}
+                    </p>
+                  )}
+                </div>
+                {canAdminWrite && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(t)}
+                      aria-label={`${t.subjectTitle} darsini tahrirlash`}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-[#64748B] hover:text-[#6366F1] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(t)}
+                      aria-label={`${t.subjectTitle} darsini o‘chirish`}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-[#64748B] hover:text-[#EF4444] hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 )}
               </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => openEdit(t)}
-                  aria-label={`${t.subjectTitle} darsini tahrirlash`}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[#64748B] hover:text-[#4F46E5] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 cursor-pointer"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(t)}
-                  aria-label={`${t.subjectTitle} darsini o‘chirish`}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[#64748B] hover:text-[#DC2626] hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <Modal open={modalOpen} title={editing ? 'Dars yozuvini yangilash' : 'Jadvalga dars qo‘shish'} onClose={() => setModalOpen(false)}>
         <form onSubmit={handleSave} className="space-y-4">
+          {liveConflicts.length > 0 && (
+            <div className="rounded-[12px] bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 p-3 space-y-1 text-xs text-[#B91C1C] dark:text-red-300">
+              {liveConflicts.map((c, idx) => (
+                <p key={`${c.kind}_${idx}`} className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{c.message}</span>
+                </p>
+              ))}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Fan</label>
@@ -312,6 +398,17 @@ export function AdminTimetable() {
               </select>
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={published}
+              onChange={(e) => setPublished(e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300 text-[#6366F1]"
+            />
+            Talabalar va o‘qituvchilar uchun e’lon qilingan
+          </label>
+
           {editing && (
             <div>
               <label className={labelClass}>O‘zgarish sababi (talabalarga ko‘rinadi)</label>
@@ -333,7 +430,8 @@ export function AdminTimetable() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              disabled={liveConflicts.length > 0}
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               Saqlash
             </button>

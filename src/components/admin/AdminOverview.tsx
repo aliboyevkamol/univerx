@@ -82,7 +82,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
           <button
             type="button"
             onClick={() => onNavigate('users')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold cursor-pointer whitespace-nowrap min-h-[38px]"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[10px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-xs font-semibold cursor-pointer whitespace-nowrap min-h-[38px]"
           >
             <UserPlus className="w-3.5 h-3.5" />
             O‘qituvchi qo‘shish
@@ -93,7 +93,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
       {!seeded && (
         <div className="rounded-[16px] bg-[#EEF2FF]/80 dark:bg-[#312E81]/30 border border-[#C7D2FE] dark:border-indigo-900/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-[12px] bg-[#4F46E5] text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[12px] bg-[#6366F1] text-white flex items-center justify-center shrink-0">
               <Database className="w-5 h-5" />
             </div>
             <div>
@@ -109,7 +109,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
             type="button"
             disabled={seeding}
             onClick={handleSeed}
-            className="px-4 py-2.5 rounded-[10px] bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
+            className="px-4 py-2.5 rounded-[10px] bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer min-h-[40px]"
           >
             {seeding ? 'Yuklanmoqda...' : 'Ma’lumotlarni yuklash'}
           </button>
@@ -120,7 +120,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
           { label: 'Jami talabalar', value: studentCount, sub: 'Faol hisoblar', subColor: 'text-[#188841] dark:text-emerald-400', tab: 'users' },
-          { label: 'O‘qituvchilar', value: teacherCount, sub: 'Tasdiqlangan', subColor: 'text-[#4F46E5] dark:text-[#818CF8]', tab: 'users' },
+          { label: 'O‘qituvchilar', value: teacherCount, sub: 'Tasdiqlangan', subColor: 'text-[#6366F1] dark:text-[#818CF8]', tab: 'users' },
           { label: 'Fakultetlar', value: faculties.length, sub: 'Akademik tuzilma', subColor: 'text-[#64748B] dark:text-slate-400', tab: 'structure' },
           { label: 'Guruhlar', value: groups.length, sub: university?.semester || 'Faol', subColor: 'text-[#64748B] dark:text-slate-400', tab: 'structure' },
           { label: 'Fanlar', value: subjects.length, sub: `${assignments.length} topshiriq`, subColor: 'text-[#1D4ED8] dark:text-blue-400', tab: 'structure' },
@@ -130,7 +130,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
             key={kpi.label}
             type="button"
             onClick={() => onNavigate(kpi.tab)}
-            className="text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+            className="text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
           >
             <p className="text-[12px] text-[#64748B] dark:text-slate-400 truncate">{kpi.label}</p>
             <p className="mt-1.5 text-[24px] font-bold text-[#0F172A] dark:text-white tabular-nums leading-none">
@@ -151,7 +151,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
             <button
               type="button"
               onClick={() => onNavigate('users')}
-              className="text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] cursor-pointer hover:underline"
+              className="text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] cursor-pointer hover:underline"
             >
               Barchasi
             </button>
@@ -218,7 +218,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
             <button
               type="button"
               onClick={() => onNavigate('audit')}
-              className="text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] cursor-pointer hover:underline"
+              className="text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] cursor-pointer hover:underline"
             >
               Tarix
             </button>
@@ -231,7 +231,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (tab: string) => voi
             <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155]">
               {auditLogs.slice(0, 5).map((log) => (
                 <div key={log.id} className="p-4 flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-[10px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-[10px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">

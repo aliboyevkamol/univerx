@@ -1,32 +1,39 @@
-# UniverX — Architecture & Status Documentation
+# UniverX — Architecture & Audit Status Documentation
 
-UniverX is an independent, multi-tenant university ecosystem connecting students, teachers, and administrators without HEMIS dependency and without AI features.
+UniverX is an independent, multi-tenant university ecosystem connecting students, teachers, and administrators without HEMIS dependency, without official grades/GPA/attendance, and without live AI API calls at this stage.
 
-## Live Application Stack (Built & Verified)
+## Live Application Stack
 - **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4 (`@custom-variant dark` for Light / Dark / System theme persistence).
 - **Database & Real-Time**: Firebase Firestore (explicit database ID via `firebase-applet-config.json`), real-time `onSnapshot` listeners for conversations and messages, atomic `runTransaction` for consultation booking.
-- **Authentication**: Firebase Auth (`signInWithPopup` Google Sign-In). New accounts default to `student`; Teacher/Admin roles are assigned only through audited administrative actions. Bootstrapped Admin: `aliboyevkamol103@gmail.com`.
-- **Security Rules**: Deployed `firestore.rules` with global default-deny, `universityId` tenant isolation, split PII (`users` vs `userPrivate`), role-escalation prevention, strict field validation, and append-only `auditLogs`.
+- **Authentication**: Firebase Auth (`signInWithPopup` Google Sign-In). New accounts default to `student`; Teacher/Admin roles are assigned only through audited administrative actions or verified server-side Cloud Function invitations. Bootstrap Admin: `aliboyevkamol103@gmail.com`.
+- **RBAC Roles (8 + legacy `admin`)**: `student`, `teacher`, `university_owner`, `university_admin`, `faculty_admin`, `department_admin`, `read_only_admin`, `platform_admin` (legacy `admin` mapped to platform admin compatibility).
+- **Security Rules**: Hardened `firestore.rules` with global default-deny, `universityId` tenant isolation, split PII (`users` vs `userPrivate`), student profile write restriction (`displayName`, `photoURL`, `updatedAt` only), hash-only `teacherInvitations`, server-only `teacherVerifyAttempts`, strictly owner-scoped `studyDocuments`, no `score`/`maxScore` on submissions, and append-only `auditLogs`.
 
 ## Modules Implemented
-- **Signature Navigation**: Animated floating bottom navigation dock on mobile/tablet (`Asosiy`, `Jadval`, `Fanlar`, `Topshiriqlar`, `Boshqa` for students; `Asosiy`, `Darslar`, `Topshiriqlar`, `Xabarlar`, `Boshqa` for teachers) with sliding active capsule, haptic feedback where supported, and real badge counts; clean fixed sidebar on desktop.
-- **Loading & States**: Branded splash screen, skeleton loaders (cards, lists, timetables), empty states, error banners with retry actions, and ErrorBoundary.
-- **Student Portal**: Dashboard (`Asosiy`), daily/weekly timetable with tracked changes (`Jadval`), subjects & learning library (`Fanlar`), assignments & submission history (`Topshiriqlar`), results (`Natijalar`), real-time messaging (`Xabarlar`), announcements (`Eʼlonlar`), consultation booking (`Konsultatsiyalar`), campus events (`Kampus`), profile & theme settings (`Profil`).
-- **Teacher Portal**: Workload-minimal dashboard (`Asosiy`), assigned classes & learning material publisher (`Darslar`), assignment creation with Uzbek types (`Otrabotka`, `Mustaqil ish`, `Referat`, `Kurs ishi`, `Laboratoriya ishi`, `Amaliy ish`, `Test`, `Boshqa`), individual/group targeting, reusable templates, submission review with feedback & optional scoring (`Topshiriqlar`), real-time messaging (`Xabarlar`), consultation slots, and announcements.
-- **Admin Web Panel**: Live overview + one-shot safe sample data initializer, University Structure CRUD (faculties, groups, subjects, classrooms), Users & Role management (audited), Timetable management with tracked room/time changes, Reports & CSV export, and immutable Audit Logs.
+- **Signature Navigation**: Animated curved glass bottom dock on mobile/tablet:
+  - **Student (exact 5 tabs)**: `Asosiy`, `Jadval`, **`O‘qish`** (highlighted center button), `Fanlar`, `Boshqa` (badge aggregates assignments/messages/announcements).
+  - **Teacher (5 tabs)**: `Asosiy`, `Darslar`, `Topshiriqlar`, `Xabarlar`, `Boshqa`.
+- **Student Portal**: Dashboard (`Asosiy` with 2x2 study tools), daily/weekly timetable (`Jadval`), **`O‘qish` Study Workspace** (9 document categories/templates, Firestore CRUD, structured editor, safe toolbar without `dangerouslySetInnerHTML`, version history, `.md`/`.txt`/Print-to-PDF export, honest DOCX/PPTX `"Tez orada"`, 5 disabled `"Tez orada"` AI actions via `src/lib/aiService.ts`), subjects & library (`Fanlar`), assignments & written feedback (`Topshiriqlar`, zero grades), global search including `studyDocuments`, messages, announcements, consultations, campus events, teacher verification code screen (`TeacherVerifyCodeView`), and read-only faculty/group profile settings.
+- **Teacher Portal**: Workload-minimal dashboard, classes & materials scoped via `teachingAssignments` (with non-destructive legacy `subject.teacherId` fallback), assignment creation and status/written-feedback review (no numeric scores), messaging, consultations, announcements.
+- **Admin Web Panel**: Live overview, expanded 9-tab University Structure (`faculties`, `departments`, `programs`, `years`, `semesters`, `groups`, `subgroups`, `subjects`, `classrooms`), Many-to-Many **Teaching Assignments** CRUD + non-destructive legacy migration button, **CSV Bulk Import** (RFC-4180 parser, preview, duplicate/invalid detection, batch write, `importHistory`), Users & 8-role RBAC management + admin-only group assignment, **Teacher Verification Codes** (CSPRNG 6-digit shown once, salted SHA-256 hash stored in `teacherInvitations`, zero `localStorage`), **Timetable** with live room/teacher/group overlap conflict detection & publish toggle, Reports & CSV export (no grades), and immutable Audit Logs.
 
-## External Dependencies & Future Standalone Targets
+## Standalone Cloud Functions Backend (`functions/`)
+`functions/src/index.ts` implements `verifyTeacherCode` (Firebase Functions v2) with ID token verification, rate limiting (`teacherVerifyAttempts`), timing-safe salted SHA-256 hash check, expiration validation, single-use transaction consumption, role promotion, and audit logging. It is decoupled from the root Vite app because AI Studio preview projects lack IAM for `firebase-admin`.
+
+## External Prerequisites & Honest Status
 | Area | Status | Notes |
 | --- | --- | --- |
-| Live Web Platform (Student, Teacher, Admin) | Completed | Built, compiled, and type-checked |
-| Database & Security Rules (Firestore) | Completed | Provisioned and rules deployed |
-| Google Sign-In Authentication | Completed | Active via Firebase Auth |
-| Phone OTP & Email/Password Auth | Blocked by external credentials | Enable providers & SMS billing in Firebase Console |
-| Binary File Upload Storage (S3 / Firebase Storage) | Blocked by external credentials | Client validates file extension/MIME/size (<=25 MB); HTTPS links work live |
-| Push Notifications (FCM / APNs) | Blocked by external credentials | Notification preferences persisted; wire FCM/APNs credentials when deploying mobile |
-| Official Brand Logo & App Icon | Pending supplied assets | Centralized in `src/components/BrandMark.tsx` for one-file swap |
-| Separate Native React Native / Go / PostgreSQL Repos | Out of container scope | This runtime executes a single Node.js/Vite web applet |
+| Web Application (Student, Teacher, Admin) | Completed & built | Verified via `npm run build`, `npm run lint`, `npm test` |
+| Firestore Rules (`firestore.rules`) | Hardened & deployed | Redeploy after any edits; review before production launch |
+| Automated Unit Tests (`tests/univerx.test.ts`) | Passing | Run with `npm test` |
+| Firestore Rules Emulator Runtime Tests | Spec written (skipped here) | Container lacks Java Runtime required by Firebase Emulator |
+| Cloud Function (`verifyTeacherCode`) | Source written | Must deploy externally & set `VITE_TEACHER_VERIFY_ENDPOINT` |
+| GitHub Branch `fix/univerx-complete-audit` | Not pushed | Workspace is not a git repository |
+| Email/Password & Phone SMS OTP Auth | Pending | Enable providers & SMS billing in Firebase Console |
+| Binary File Upload (Storage/S3) | Pending credentials | Client validates file links; HTTPS URLs work live |
+| XLSX Import / Native DOCX & PPTX Export | Honest `"Tez orada"` | CSV import and `.md`/`.txt`/PDF-print export work live |
+| Native Android / iOS Apps | Out of container scope | Single Node.js/Vite web workspace |
 
 ## Verification & Hardening Notes
 - Review and harden `firestore.rules` before broad production rollout.
-- Configure `APP_URL` and any optional S3/FCM/APNs secrets in environment configuration before production deployment.
+- Unused `@google/genai` dependency removed from root `package.json`.

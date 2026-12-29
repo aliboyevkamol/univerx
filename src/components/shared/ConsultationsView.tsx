@@ -100,7 +100,7 @@ export function ConsultationsView() {
             <button
               type="button"
               onClick={() => setShowCreate(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
               Vaqt qo‘shish
@@ -193,7 +193,7 @@ export function ConsultationsView() {
                       type="button"
                       disabled={busyId === slot.id}
                       onClick={() => setBookingSlot(slot)}
-                      className="w-full h-11 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold transition-colors cursor-pointer"
+                      className="w-full h-11 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Vaqt band qilish
                     </button>
@@ -249,7 +249,7 @@ export function ConsultationsView() {
             <button
               type="submit"
               disabled={busyId !== null}
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               Tasdiqlash
             </button>
@@ -310,7 +310,7 @@ export function ConsultationsView() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               E’lon qilish
             </button>

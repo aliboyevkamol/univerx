@@ -29,7 +29,7 @@ export function SplashScreen({ label = 'Yuklanmoqda...' }: { label?: string }) {
       <div className="flex flex-col items-center gap-2.5 pb-2">
         <div
           aria-hidden="true"
-          className="w-8 h-8 rounded-full border-[3px] border-[#E2E8F0] dark:border-slate-700 border-t-[#4F46E5] dark:border-t-[#818CF8] animate-spin"
+          className="w-8 h-8 rounded-full border-[3px] border-[#E2E8F0] dark:border-slate-700 border-t-[#6366F1] dark:border-t-[#818CF8] animate-spin"
         />
         <p className="text-xs font-medium text-[#475569] dark:text-slate-400">
           {label}

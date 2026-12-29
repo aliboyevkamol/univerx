@@ -1,26 +1,73 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download, Search, Shield } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { SUBMISSION_STATUS_META, SubmissionStatus } from '../../types/univerx';
 import { PageHeader } from '../ui/Primitives';
 
+/**
+ * Admin Reports & Audit Logs.
+ * STRICT RULE: NO grades, NO GPA, NO numeric scores, NO attendance reports.
+ * Includes: teacher workload, group stats, subject stats, timetable stats, registration stats.
+ */
 export function AdminReportsView() {
-  const { groups, subjects, assignments, submissions, directoryUsers, announcements } = useApp();
+  const {
+    groups,
+    subjects,
+    assignments,
+    submissions,
+    timetable,
+    teachingAssignments,
+    directoryUsers,
+    announcements,
+  } = useApp();
 
   const statusCounts = submissions.reduce<Record<string, number>>((acc, s) => {
     acc[s.status] = (acc[s.status] || 0) + 1;
     return acc;
   }, {});
 
+  const registrationStats = useMemo(() => {
+    const students = directoryUsers.filter((u) => u.role === 'student').length;
+    const teachers = directoryUsers.filter((u) => u.role === 'teacher').length;
+    const admins = directoryUsers.length - students - teachers;
+    return { students, teachers, admins };
+  }, [directoryUsers]);
+
+  const teacherWorkload = useMemo(() => {
+    const map = new Map<string, { name: string; classes: number; assignmentsCount: number; subjectsSet: Set<string> }>();
+    timetable.forEach((tt) => {
+      const entry = map.get(tt.teacherId) || {
+        name: tt.teacherName,
+        classes: 0,
+        assignmentsCount: 0,
+        subjectsSet: new Set<string>(),
+      };
+      entry.classes += 1;
+      entry.subjectsSet.add(tt.subjectId);
+      map.set(tt.teacherId, entry);
+    });
+    assignments.filter((a) => !a.isTemplate).forEach((a) => {
+      const entry = map.get(a.teacherId) || {
+        name: a.teacherName || 'O‘qituvchi',
+        classes: 0,
+        assignmentsCount: 0,
+        subjectsSet: new Set<string>(),
+      };
+      entry.assignmentsCount += 1;
+      entry.subjectsSet.add(a.subjectId);
+      map.set(a.teacherId, entry);
+    });
+    return Array.from(map.values()).sort((a, b) => b.classes - a.classes);
+  }, [timetable, assignments]);
+
   const exportCsv = () => {
-    const header = ['Talaba', 'Guruh', 'Topshiriq', 'Fan', 'Holat', 'Ball', 'Topshirilgan vaqt'];
+    const header = ['Talaba', 'Guruh', 'Topshiriq', 'Fan', 'Holat', 'Topshirilgan vaqt'];
     const rows = submissions.map((s) => [
       s.studentName || '',
       s.groupName || '',
       s.assignmentTitle || '',
       s.subjectTitle || '',
       SUBMISSION_STATUS_META[s.status]?.label || s.status,
-      typeof s.score === 'number' ? String(s.score) : '',
       s.submittedAt || '',
     ]);
     const csv = [header, ...rows]
@@ -30,7 +77,7 @@ export function AdminReportsView() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `univerx-topshiriqlar-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `univerx-hisobot-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -39,13 +86,13 @@ export function AdminReportsView() {
     <div className="space-y-6 animate-ux-enter">
       <PageHeader
         title="Hisobotlar va eksport"
-        subtitle="Tasdiqlangan universitet yozuvlaridan jonli ravishda hisoblangan akademik statistika."
+        subtitle="O‘qituvchi yuklamasi, guruh/fan statistikasi, jadval va topshiriq holatlari (bahosiz va davomatsiz)."
         action={
           <button
             type="button"
             onClick={exportCsv}
             disabled={submissions.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-50 text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
           >
             <Download className="w-4 h-4" />
             CSV eksport
@@ -55,16 +102,38 @@ export function AdminReportsView() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Jami foydalanuvchilar', value: directoryUsers.length },
-          { label: 'Guruh / Fanlar', value: `${groups.length} / ${subjects.length}` },
-          { label: 'Topshiriqlar', value: assignments.filter((a) => !a.isTemplate).length },
-          { label: 'E’lonlar', value: announcements.length },
+          { label: 'Ro‘yxatdan o‘tganlar', value: directoryUsers.length, sub: `${registrationStats.students} talaba · ${registrationStats.teachers} o‘qituvchi` },
+          { label: 'Guruh / Fanlar', value: `${groups.length} / ${subjects.length}`, sub: `${teachingAssignments.length} ta biriktiruv` },
+          { label: 'Jadval darslari', value: timetable.length, sub: `${timetable.filter((t) => t.hasChange).length} ta o‘zgarish` },
+          { label: 'Topshiriq / E’lon', value: `${assignments.filter((a) => !a.isTemplate).length} / ${announcements.length}`, sub: 'Faol yozuvlar' },
         ].map((item) => (
           <div key={item.label} className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-5">
             <p className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">{item.label}</p>
             <p className="mt-1.5 font-display text-2xl font-bold text-[#0F172A] dark:text-white tabular-nums">{item.value}</p>
+            <p className="mt-1 text-[11px] text-[#64748B] dark:text-slate-400">{item.sub}</p>
           </div>
         ))}
+      </div>
+
+      {/* Teacher Workload */}
+      <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-6 space-y-4">
+        <h2 className="font-display font-semibold text-base text-[#0F172A] dark:text-white">
+          O‘qituvchilar yuklamasi
+        </h2>
+        {teacherWorkload.length === 0 ? (
+          <p className="text-sm text-[#64748B] dark:text-slate-400">Hozircha yuklama ma’lumotlari yo‘q.</p>
+        ) : (
+          <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155] text-sm">
+            {teacherWorkload.map((w) => (
+              <div key={w.name} className="py-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-[#0F172A] dark:text-white">{w.name}</span>
+                <span className="font-mono-num text-xs text-[#64748B] dark:text-slate-300">
+                  {w.subjectsSet.size} fan · {w.classes} dars/hafta · {w.assignmentsCount} topshiriq
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-6 space-y-4">
@@ -89,7 +158,7 @@ export function AdminReportsView() {
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-[#F1F5F9] dark:bg-slate-800 overflow-hidden">
-                    <div className="h-full rounded-full bg-[#4F46E5]" style={{ width: `${pct}%` }} />
+                    <div className="h-full rounded-full bg-[#6366F1]" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
               );
@@ -156,7 +225,7 @@ export function AdminAuditLogsView() {
                   <td className="py-3 px-5 font-mono-num text-[#64748B] dark:text-[#94A3B8] whitespace-nowrap tabular-nums">
                     {new Date(log.createdAt).toLocaleString('uz-UZ')}
                   </td>
-                  <td className="py-3 px-4 font-mono-num font-semibold text-[#4F46E5] dark:text-[#818CF8] whitespace-nowrap">
+                  <td className="py-3 px-4 font-mono-num font-semibold text-[#6366F1] dark:text-[#818CF8] whitespace-nowrap">
                     {log.action}
                   </td>
                   <td className="py-3 px-4 text-[#0F172A] dark:text-slate-200 whitespace-nowrap">

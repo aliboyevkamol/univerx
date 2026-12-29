@@ -76,7 +76,7 @@ export function CampusView() {
                   </div>
                 ) : (
                   <div className="h-24 bg-gradient-to-br from-[#F1F5F9] to-indigo-50/70 dark:from-slate-800 dark:to-indigo-950/40 flex items-end p-5">
-                    <span className="font-display text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+                    <span className="font-display text-xs font-semibold text-[#6366F1] dark:text-[#818CF8]">
                       {CATEGORY_LABELS[ev.category]}
                     </span>
                   </div>
@@ -85,7 +85,7 @@ export function CampusView() {
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                      <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+                      <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">
                         {CATEGORY_LABELS[ev.category]}
                       </span>
                       {ev.organizer && (
@@ -121,7 +121,7 @@ export function CampusView() {
                         href={ext}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-[#4F46E5] dark:text-[#818CF8] font-semibold shrink-0 hover:underline"
+                        className="inline-flex items-center gap-1 text-[#6366F1] dark:text-[#818CF8] font-semibold shrink-0 hover:underline"
                       >
                         Batafsil
                         <ExternalLink className="w-3.5 h-3.5" />

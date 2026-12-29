@@ -1,191 +1,316 @@
-import { useState } from 'react';
-import { Copy, Eye, EyeOff, KeyRound, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { Check, Copy, KeyRound, Plus, ShieldCheck, XCircle } from 'lucide-react';
+import { db, getFriendlyError } from '../../lib/firebase';
 import { writeAuditLog } from '../../lib/dataService';
+import {
+  generateSalt,
+  generateSecureSixDigitCode,
+  hashTeacherCode,
+} from '../../lib/security';
+import {
+  canWriteAdmin,
+  formatShortDate,
+  TeacherInvitation,
+} from '../../types/univerx';
 import { useApp } from '../AppContext';
 import { EmptyState, Modal } from '../ui/Primitives';
 
-interface TeacherCodeRecord {
-  id: string;
-  code: string;
-  department: string;
-  note: string;
-  createdAt: string;
-  status: 'active' | 'revoked';
-}
-
-const CODES_KEY = 'univerx_admin_teacher_codes_v1';
-
 /**
- * Matches Stitch a38._o_qituvchi_kodlari_boshqaruvia and a39._o_qituvchi_kodi_yaratish.
- * Note: Stored locally in admin browser storage and audited to Firestore auditLogs
- * until a dedicated server-side invite verification endpoint is configured.
+ * Hardened Teacher Invitation Code Management.
+ * - Zero localStorage persistence.
+ * - Uses CSPRNG (`crypto.getRandomValues`) to generate 6-digit codes.
+ * - Shows the plaintext code ONCE immediately upon creation.
+ * - Stores ONLY the salted SHA-256 hash (`codeHash`) + metadata in Firestore `teacherInvitations`.
+ * - Verification/consumption happens ONLY in the standalone Cloud Function (`functions/src/index.ts`).
  */
 export function AdminTeacherCodes() {
-  const { profile, faculties, showToast } = useApp();
-  const [codes, setCodes] = useState<TeacherCodeRecord[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(CODES_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const { profile, faculties, departments, showToast } = useApp();
+  const canWrite = canWriteAdmin(profile?.role);
+
+  const [invitations, setInvitations] = useState<TeacherInvitation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [modalOpen, setModalOpen] = useState(false);
-  const [department, setDepartment] = useState('');
+  const [facultyId, setFacultyId] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [departmentLabel, setDepartmentLabel] = useState('');
   const [note, setNote] = useState('');
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [ttlHours, setTtlHours] = useState(72);
+  const [submitting, setSubmitting] = useState(false);
 
-  const persist = (next: TeacherCodeRecord[]) => {
-    setCodes(next);
+  // One-time plaintext reveal right after creation (cleared when closed)
+  const [oneTimeCode, setOneTimeCode] = useState<{
+    code: string;
+    departmentLabel: string;
+    expiresAt: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const loadInvitations = async () => {
+    if (!profile?.universityId) return;
+    setLoading(true);
+    setLoadError(null);
     try {
-      window.localStorage.setItem(CODES_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
+      const q = query(
+        collection(db, 'teacherInvitations'),
+        where('universityId', '==', profile.universityId),
+        limit(100)
+      );
+      const snap = await getDocs(q);
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<TeacherInvitation, 'id'>) }))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      setInvitations(list);
+    } catch (err) {
+      setLoadError(getFriendlyError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
-  const generateCode = async (e: React.FormEvent) => {
+  useEffect(() => {
+    loadInvitations();
+  }, [profile?.universityId]);
+
+  const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!profile) return;
-    const digits = String(Math.floor(100000 + Math.random() * 900000));
-    const rec: TeacherCodeRecord = {
-      id: `tc_${Date.now()}`,
-      code: digits,
-      department: department.trim() || faculties[0]?.name || 'Umumiy kafedra',
-      note: note.trim(),
-      createdAt: new Date().toISOString(),
-      status: 'active',
-    };
-    persist([rec, ...codes]);
-    setRevealed((r) => ({ ...r, [rec.id]: true }));
-    await writeAuditLog(profile, 'teacher_code.created', 'security', `Generated verification code for ${rec.department}`, rec.id).catch(() => {});
-    showToast('6 xonali tasdiqlash kodi yaratildi');
-    setModalOpen(false);
-    setNote('');
+    if (!profile || !canWrite) return;
+    setSubmitting(true);
+    try {
+      const plaintext = generateSecureSixDigitCode();
+      const salt = generateSalt(16);
+      const codeHash = await hashTeacherCode(plaintext, salt);
+      const now = Date.now();
+      const createdAt = new Date(now).toISOString();
+      const expiresAt = new Date(now + Math.max(1, ttlHours) * 3600 * 1000).toISOString();
+
+      const selectedDept = departments.find((d) => d.id === departmentId);
+      const selectedFac = faculties.find((f) => f.id === facultyId);
+      const label =
+        departmentLabel.trim() ||
+        selectedDept?.name ||
+        selectedFac?.name ||
+        'Umumiy kafedra';
+
+      const id = `ti_${now}_${salt.slice(0, 6)}`;
+      const record: Omit<TeacherInvitation, 'id'> = {
+        universityId: profile.universityId,
+        facultyId: facultyId || selectedDept?.facultyId || '',
+        departmentId: departmentId || '',
+        departmentLabel: label.slice(0, 120),
+        note: note.trim().slice(0, 180),
+        codeHash,
+        salt,
+        status: 'active',
+        expiresAt,
+        maxAttempts: 5,
+        attemptCount: 0,
+        createdByUid: profile.uid,
+        createdByName: profile.displayName,
+        createdAt,
+      };
+
+      await setDoc(doc(db, 'teacherInvitations', id), record);
+      await writeAuditLog(
+        profile,
+        'teacher_invitation.created',
+        'teacherInvitation',
+        `Created hashed 6-digit invitation for ${label} (expires ${expiresAt.slice(0, 10)})`,
+        id
+      ).catch(() => {});
+
+      setInvitations((prev) => [{ id, ...record }, ...prev]);
+      setOneTimeCode({ code: plaintext, departmentLabel: label, expiresAt });
+      setCopied(false);
+      setModalOpen(false);
+      setNote('');
+      showToast('Bir martalik kod yaratildi va xeshlangan holda saqlandi');
+    } catch (err) {
+      showToast(getFriendlyError(err), 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const copyCode = async (code: string) => {
+  const handleRevoke = async (inv: TeacherInvitation) => {
+    if (!profile || !canWrite) return;
     try {
-      await navigator.clipboard.writeText(code);
+      await updateDoc(doc(db, 'teacherInvitations', inv.id), {
+        status: 'revoked',
+      });
+      await writeAuditLog(
+        profile,
+        'teacher_invitation.revoked',
+        'teacherInvitation',
+        `Revoked teacher invitation for ${inv.departmentLabel}`,
+        inv.id
+      ).catch(() => {});
+      setInvitations((prev) =>
+        prev.map((item) => (item.id === inv.id ? { ...item, status: 'revoked' } : item))
+      );
+      showToast('Taklif kodi bekor qilindi', 'info');
+    } catch (err) {
+      showToast(getFriendlyError(err), 'error');
+    }
+  };
+
+  const copyOneTime = async () => {
+    if (!oneTimeCode) return;
+    try {
+      await navigator.clipboard.writeText(oneTimeCode.code);
+      setCopied(true);
       showToast('Kod nusxalandi');
     } catch {
       showToast('Nusxalab bo‘lmadi', 'error');
     }
   };
 
-  const revokeCode = (id: string) => {
-    persist(codes.map((c) => (c.id === id ? { ...c, status: 'revoked' } : c)));
-    showToast('Kod bekor qilindi', 'info');
+  const statusMeta: Record<string, { label: string; cls: string }> = {
+    active: {
+      label: 'Faol',
+      cls: 'bg-emerald-50 text-[#15803D] dark:bg-emerald-500/20 dark:text-emerald-300',
+    },
+    used: {
+      label: 'Ishlatilgan',
+      cls: 'bg-blue-50 text-[#1D4ED8] dark:bg-blue-500/20 dark:text-blue-300',
+    },
+    revoked: {
+      label: 'Bekor qilingan',
+      cls: 'bg-red-50 text-[#B91C1C] dark:bg-red-500/20 dark:text-red-300',
+    },
+    expired: {
+      label: 'Muddati o‘tgan',
+      cls: 'bg-amber-50 text-[#B45309] dark:bg-amber-500/20 dark:text-amber-300',
+    },
   };
 
-  const removeCode = (id: string) => {
-    persist(codes.filter((c) => c.id !== id));
-  };
+  const endpointConfigured = Boolean(import.meta.env.VITE_TEACHER_VERIFY_ENDPOINT);
 
   return (
     <div className="space-y-5 animate-ux-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-[#0F172A] dark:text-white">
-            O‘qituvchi kodlari boshqaruvi
+            O‘qituvchi tasdiqlash kodlari
           </h1>
-          <p className="text-[13px] text-[#475569] dark:text-slate-400 mt-0.5">
-            Yangi o‘qituvchilarni tasdiqlash uchun 6 xonali bir martalik kodlar yaratish va boshqarish.
+          <p className="text-[13px] text-[#64748B] dark:text-slate-400 mt-0.5">
+            Ochiq kod faqat bir marta ko‘rsatiladi; bazada faqat tuzlangan SHA-256 xesh saqlanadi.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setDepartment(faculties[0]?.name || '');
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[42px]"
-        >
-          <Plus className="w-4 h-4" />
-          Kod yaratish
-        </button>
+        {canWrite && (
+          <button
+            type="button"
+            onClick={() => {
+              setFacultyId(faculties[0]?.id || '');
+              setDepartmentId('');
+              setDepartmentLabel(faculties[0]?.name || '');
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[42px]"
+          >
+            <Plus className="w-4 h-4" />
+            Kod yaratish
+          </button>
+        )}
       </div>
 
-      <div className="rounded-[14px] bg-[#EEF2FF]/70 dark:bg-[#312E81]/30 border border-[#C7D2FE] dark:border-indigo-900/60 p-4 text-xs text-[#3730A3] dark:text-indigo-200 leading-relaxed">
-        Yaratilgan kodlar administrator jurnalida (Audit Logs) qayd etiladi va brauzer xotirasida saqlanadi. Haqiqiy avtomatik rol tasdiqlash uchun server tomonidagi tekshiruv endpointini ulash talab etiladi — hozirda foydalanuvchi rolini “Foydalanuvchilar” bo‘limidan darhol tasdiqlashingiz mumkin.
+      <div
+        className={`rounded-[14px] border p-4 text-xs leading-relaxed flex items-start gap-2.5 ${
+          endpointConfigured
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60 text-emerald-800 dark:text-emerald-200'
+            : 'bg-indigo-50/70 dark:bg-[#312E81]/30 border-indigo-200 dark:border-indigo-900/60 text-indigo-900 dark:text-indigo-200'
+        }`}
+      >
+        <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-semibold">
+            {endpointConfigured
+              ? 'Server tekshiruv endpointi ulangan'
+              : 'Avtomatik tekshiruv serveri hali sozlanmagan'}
+          </p>
+          <p className="mt-0.5">
+            {endpointConfigured
+              ? 'O‘qituvchilar kiritgan 6 xonali kod server tomonida atomik tranzaksiya bilan tekshiriladi va bir martalik tarzda iste’mol qilinadi.'
+              : 'Kodlar xavfsiz SHA-256 xesh ko‘rinishida Firestore `teacherInvitations` kolleksiyasiga yoziladi va brauzer xotirasida (localStorage) saqlanmaydi. Kodni o‘qituvchi ilovasidan avtomatik tekshirish uchun `functions/src/index.ts` Cloud Function joylashtirilishi va `VITE_TEACHER_VERIFY_ENDPOINT` kiritilishi kerak. Hozirda rol berishni “Foydalanuvchilar” bo‘limidan amalga oshirishingiz mumkin.'}
+          </p>
+        </div>
       </div>
 
-      {codes.length === 0 ? (
+      {loadError && (
+        <div className="rounded-[12px] border border-red-200 dark:border-red-900/60 bg-red-50/80 dark:bg-red-950/40 p-3.5 text-sm text-[#EF4444]">
+          {loadError}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {[1, 2].map((i) => (
+            <div key={i} className="h-28 rounded-[16px] ux-skeleton" />
+          ))}
+        </div>
+      ) : invitations.length === 0 ? (
         <EmptyState
           icon={KeyRound}
-          title="Hozircha kodlar yaratilmagan"
-          description="Yangi o‘qituvchi uchun 6 xonali tasdiqlash kodini yaratish tugmasini bosing."
-          actionLabel="Yangi kod yaratish"
-          onAction={() => setModalOpen(true)}
+          title="Hozircha taklif kodlari yo‘q"
+          description="Yangi o‘qituvchi uchun bir martalik xeshlangan 6 xonali tasdiqlash kodini yarating."
+          actionLabel={canWrite ? 'Yangi kod yaratish' : undefined}
+          onAction={canWrite ? () => setModalOpen(true) : undefined}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          {codes.map((rec) => {
-            const show = revealed[rec.id];
+          {invitations.map((inv) => {
+            const isExpired = inv.status === 'active' && Date.parse(inv.expiresAt) < Date.now();
+            const effectiveStatus = isExpired ? 'expired' : inv.status;
+            const meta = statusMeta[effectiveStatus] || statusMeta.revoked;
             return (
               <div
-                key={rec.id}
+                key={inv.id}
                 className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-3"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-mono-num text-[22px] font-semibold tracking-[0.18em] text-[#0F172A] dark:text-white">
-                      {show ? rec.code : '••• •••'}
+                  <div className="min-w-0">
+                    <p className="font-mono-num text-sm font-semibold text-[#0F172A] dark:text-white tracking-wider">
+                      •••••• (xeshlangan)
                     </p>
-                    <p className="text-xs text-[#475569] dark:text-slate-300 mt-1">
-                      {rec.department}
-                      {rec.note ? ` · ${rec.note}` : ''}
+                    <p className="text-sm font-semibold text-[#0F172A] dark:text-white mt-1 truncate">
+                      {inv.departmentLabel}
                     </p>
+                    {inv.note && (
+                      <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 truncate">
+                        {inv.note}
+                      </p>
+                    )}
                   </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                      rec.status === 'active'
-                        ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-red-500/20 dark:text-red-300'
-                    }`}
-                  >
-                    {rec.status === 'active' ? 'Faol' : 'Bekor qilingan'}
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${meta.cls}`}>
+                    {meta.label}
                   </span>
                 </div>
 
-                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#334155] flex items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-slate-400">
+                  <span>
+                    Muddati: {formatShortDate(inv.expiresAt)} · {inv.createdByName}
+                  </span>
+                  {canWrite && inv.status === 'active' && !isExpired && (
                     <button
                       type="button"
-                      onClick={() => setRevealed((r) => ({ ...r, [rec.id]: !r[rec.id] }))}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#475569] dark:text-slate-300 hover:text-[#4F46E5] cursor-pointer"
+                      onClick={() => handleRevoke(inv)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#EF4444] hover:underline cursor-pointer"
                     >
-                      {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      {show ? 'Yashirish' : 'Ko‘rish'}
+                      <XCircle className="w-3.5 h-3.5" />
+                      Bekor qilish
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => copyCode(rec.code)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#4F46E5] dark:text-[#818CF8] cursor-pointer"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                      Nusxalash
-                    </button>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {rec.status === 'active' && (
-                      <button
-                        type="button"
-                        onClick={() => revokeCode(rec.id)}
-                        className="text-xs font-medium text-[#B45309] dark:text-amber-300 cursor-pointer"
-                      >
-                        Bekor qilish
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeCode(rec.id)}
-                      aria-label="O‘chirish"
-                      className="text-[#94A3B8] hover:text-[#EF4444] cursor-pointer p-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  )}
                 </div>
               </div>
             );
@@ -193,34 +318,107 @@ export function AdminTeacherCodes() {
         </div>
       )}
 
-      {/* Stitch a39 Modal: O'qituvchi kodi yaratish */}
-      <Modal open={modalOpen} title="Yangi o‘qituvchi kodi yaratish" onClose={() => setModalOpen(false)}>
-        <form onSubmit={generateCode} className="space-y-4">
+      {/* Create invitation modal */}
+      <Modal
+        open={modalOpen}
+        title="Yangi o‘qituvchi taklif kodi"
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleGenerate} className="space-y-4">
+          {faculties.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+                Fakultet
+              </label>
+              <select
+                value={facultyId}
+                onChange={(e) => {
+                  const fid = e.target.value;
+                  setFacultyId(fid);
+                  const f = faculties.find((x) => x.id === fid);
+                  if (f) setDepartmentLabel(f.name);
+                }}
+                className="w-full h-11 px-3 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
+              >
+                {faculties.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {departments.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+                Kafedra (ixtiyoriy)
+              </label>
+              <select
+                value={departmentId}
+                onChange={(e) => {
+                  const did = e.target.value;
+                  setDepartmentId(did);
+                  const d = departments.find((x) => x.id === did);
+                  if (d) setDepartmentLabel(d.name);
+                }}
+                className="w-full h-11 px-3 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
+              >
+                <option value="">Tanlanmagan</option>
+                {departments
+                  .filter((d) => !facultyId || d.facultyId === facultyId)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
+
           <div>
-            <label className="block text-xs font-medium text-[#475569] dark:text-slate-300 mb-1.5">
-              Fakultet / Kafedra
+            <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+              Kafedra / yo‘nalish nomi
             </label>
             <input
               type="text"
               required
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
+              value={departmentLabel}
+              onChange={(e) => setDepartmentLabel(e.target.value)}
               placeholder="masalan: Dasturiy injiniring"
               className="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-[#475569] dark:text-slate-300 mb-1.5">
-              Izoh (ixtiyoriy)
-            </label>
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="O‘qituvchi ism-sharifi"
-              className="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
-            />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+                Amal qilish muddati (soat)
+              </label>
+              <select
+                value={ttlHours}
+                onChange={(e) => setTtlHours(Number(e.target.value))}
+                className="w-full h-11 px-3 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
+              >
+                <option value={24}>24 soat</option>
+                <option value={72}>3 kun</option>
+                <option value={168}>7 kun</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+                Izoh (o‘qituvchi ismi)
+              </label>
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Ixtiyoriy"
+                className="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
+              />
+            </div>
           </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -231,12 +429,56 @@ export function AdminTeacherCodes() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-[12px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer"
+              disabled={submitting}
+              className="px-5 py-2.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer"
             >
-              6 xonali kod yaratish
+              {submitting ? 'Yaratilmoqda...' : '6 xonali kod yaratish'}
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* One-time reveal modal */}
+      <Modal
+        open={Boolean(oneTimeCode)}
+        title="Bir martalik tasdiqlash kodi"
+        onClose={() => setOneTimeCode(null)}
+      >
+        {oneTimeCode && (
+          <div className="space-y-4">
+            <div className="rounded-[16px] bg-[#F1F5F9] dark:bg-[#0F172A] border border-[#E2E8F0] dark:border-[#334155] p-6 text-center space-y-2">
+              <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
+                {oneTimeCode.departmentLabel}
+              </p>
+              <p className="font-mono-num text-[34px] font-bold tracking-[0.25em] text-[#6366F1] dark:text-indigo-300">
+                {oneTimeCode.code}
+              </p>
+              <p className="text-xs text-[#64748B] dark:text-slate-400">
+                Amal qilish muddati: {formatShortDate(oneTimeCode.expiresAt)}
+              </p>
+            </div>
+            <p className="text-xs text-[#B45309] dark:text-amber-300 leading-relaxed">
+              Ushbu kod xavfsizlik sababli faqat bir marta ko‘rsatiladi. Oynani yopganingizdan so‘ng ochiq kodni qayta ko‘rib bo‘lmaydi — uni hozir nusxalab o‘qituvchiga yuboring.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={copyOneTime}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer"
+              >
+                {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copied ? 'Nusxalandi' : 'Nusxalash'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOneTimeCode(null)}
+                className="px-4 py-2.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] text-sm cursor-pointer"
+              >
+                Yopish
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

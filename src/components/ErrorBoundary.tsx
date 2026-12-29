@@ -40,7 +40,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
                 this.setState({ hasError: false, message: '' });
                 window.location.reload();
               }}
-              className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               <RefreshCw className="w-4 h-4" />
               Sahifani yangilash

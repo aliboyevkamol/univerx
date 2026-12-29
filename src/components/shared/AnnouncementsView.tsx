@@ -67,7 +67,7 @@ export function AnnouncementsView() {
             <button
               type="button"
               onClick={() => setShowModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px]"
             >
               <Plus className="w-4 h-4" />
               E’lon qo‘shish
@@ -105,7 +105,7 @@ export function AnnouncementsView() {
           {filtered.map((a) => (
             <article key={a.id} className="p-5 sm:p-6 space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+                <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">
                   {LEVEL_LABELS[a.level]}
                 </span>
                 {a.targetName && (
@@ -208,7 +208,7 @@ export function AnnouncementsView() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               Chop etish
             </button>

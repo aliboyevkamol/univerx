@@ -107,7 +107,7 @@ export function StudentDashboard({
             type="button"
             onClick={() => onNavigate('more:search')}
             aria-label="Qidirish"
-            className="w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+            className="w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
           >
             <Search className="w-[18px] h-[18px]" />
           </button>
@@ -115,7 +115,7 @@ export function StudentDashboard({
             type="button"
             onClick={() => onNavigate('more:notifications')}
             aria-label="Bildirishnomalar"
-            className="relative w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+            className="relative w-10 h-10 rounded-full bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] flex items-center justify-center text-[#0F172A] dark:text-slate-200 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
           >
             <Bell className="w-[18px] h-[18px]" />
             {unreadNotifCount > 0 && (
@@ -130,7 +130,7 @@ export function StudentDashboard({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column: Keyingi dars hero + Bugungi jadval + Kutilayotgan topshiriqlar */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Keyingi dars — Crisp solid #4F46E5 Stitch Hero Card */}
+          {/* Keyingi dars — Crisp solid #6366F1 Stitch Hero Card */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h2 className="text-[17px] font-semibold text-[#0F172A] dark:text-white">
@@ -139,7 +139,7 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => onNavigate('timetable')}
-                className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
               >
                 Barchasi
               </button>
@@ -161,7 +161,7 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => onNavigate('timetable')}
-                className="w-full text-left rounded-[18px] bg-[#4F46E5] hover:bg-[#4338CA] text-white p-5 transition-colors cursor-pointer space-y-4 shadow-[0_8px_24px_-10px_rgba(79,70,229,0.5)]"
+                className="w-full text-left rounded-[18px] bg-[#6366F1] hover:bg-[#4F46E5] text-white p-5 transition-colors cursor-pointer space-y-4 shadow-[0_8px_24px_-10px_rgba(79,70,229,0.5)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/18 text-xs font-medium font-mono-num">
@@ -203,7 +203,7 @@ export function StudentDashboard({
                 <button
                   type="button"
                   onClick={() => onNavigate('timetable')}
-                  className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                  className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
                 >
                   To‘liq jadval
                 </button>
@@ -244,7 +244,7 @@ export function StudentDashboard({
               <button
                 type="button"
                 onClick={() => onNavigate('assignments')}
-                className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
               >
                 Barchasi
               </button>
@@ -261,7 +261,7 @@ export function StudentDashboard({
                     key={asg.id}
                     type="button"
                     onClick={() => onNavigate('assignments')}
-                    className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 flex items-center gap-3.5 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+                    className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 flex items-center gap-3.5 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
                   >
                     <div className="w-11 h-11 rounded-[12px] bg-[#FEF3C7] dark:bg-amber-500/20 text-[#B45309] dark:text-amber-300 flex items-center justify-center shrink-0">
                       <ClipboardList className="w-5 h-5" />
@@ -292,19 +292,19 @@ export function StudentDashboard({
               </h2>
               <button
                 type="button"
-                onClick={() => onNavigate('assignments')}
-                className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                onClick={() => onNavigate('study')}
+                className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
               >
-                Tezkor amallar
+                O‘qish bo‘limi
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'Prezentatsiya', icon: Presentation, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#4F46E5] dark:text-indigo-300', target: 'subjects' },
-                { label: 'Mustaqil ish', icon: FileText, bg: 'bg-[#FAF5FF] dark:bg-purple-500/20', text: 'text-[#7E22CE] dark:text-purple-300', target: 'assignments' },
-                { label: 'Konspekt', icon: NotebookPen, bg: 'bg-[#DBEAFE] dark:bg-blue-500/20', text: 'text-[#1D4ED8] dark:text-blue-300', target: 'subjects' },
-                { label: 'Referat', icon: ClipboardList, bg: 'bg-[#DCFCE7] dark:bg-emerald-500/20', text: 'text-[#15803D] dark:text-emerald-300', target: 'assignments' },
+                { label: 'Prezentatsiya', icon: Presentation, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#6366F1] dark:text-indigo-300', target: 'study' },
+                { label: 'Mustaqil ish', icon: FileText, bg: 'bg-[#FAF5FF] dark:bg-purple-500/20', text: 'text-[#A855F7] dark:text-purple-300', target: 'study' },
+                { label: 'Konspekt', icon: NotebookPen, bg: 'bg-[#DBEAFE] dark:bg-blue-500/20', text: 'text-[#3B82F6] dark:text-blue-300', target: 'study' },
+                { label: 'Referat', icon: ClipboardList, bg: 'bg-[#DCFCE7] dark:bg-emerald-500/20', text: 'text-[#22C55E] dark:text-emerald-300', target: 'study' },
               ].map((tool) => {
                 const Icon = tool.icon;
                 return (
@@ -312,7 +312,7 @@ export function StudentDashboard({
                     key={tool.label}
                     type="button"
                     onClick={() => onNavigate(tool.target)}
-                    className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-3.5 flex items-center gap-3 hover:border-[#4F46E5]/50 transition-colors cursor-pointer text-left"
+                    className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-3.5 flex items-center gap-3 hover:border-[#6366F1]/50 transition-colors cursor-pointer text-left"
                   >
                     <div className={`w-10 h-10 rounded-[11px] ${tool.bg} ${tool.text} flex items-center justify-center shrink-0`}>
                       <Icon className="w-5 h-5" />
@@ -336,7 +336,7 @@ export function StudentDashboard({
                 <button
                   type="button"
                   onClick={() => onNavigate('more:announcements')}
-                  className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                  className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
                 >
                   Barchasi
                 </button>
@@ -346,10 +346,10 @@ export function StudentDashboard({
                   key={an.id}
                   type="button"
                   onClick={() => onNavigate('more:announcements')}
-                  className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-1.5 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+                  className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 space-y-1.5 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between text-xs text-[#64748B] dark:text-slate-400">
-                    <span className="font-medium text-[#4F46E5] dark:text-[#818CF8]">
+                    <span className="font-medium text-[#6366F1] dark:text-[#818CF8]">
                       {an.priority === 'important' ? 'Muhim e’lon' : 'Universitet'}
                     </span>
                     <span>{an.createdAt ? formatUzDate(an.createdAt, false) : ''}</span>
@@ -375,7 +375,7 @@ export function StudentDashboard({
                 <button
                   type="button"
                   onClick={() => onNavigate('more:library')}
-                  className="text-[13px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+                  className="text-[13px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
                 >
                   Hujjatlarim
                 </button>
@@ -385,9 +385,9 @@ export function StudentDashboard({
                   key={mat.id}
                   type="button"
                   onClick={() => onNavigate('more:library')}
-                  className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-3.5 flex items-center gap-3 hover:border-[#4F46E5]/50 transition-colors cursor-pointer"
+                  className="w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-3.5 flex items-center gap-3 hover:border-[#6366F1]/50 transition-colors cursor-pointer"
                 >
-                  <div className="w-10 h-10 rounded-[11px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-[11px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
                     <Presentation className="w-5 h-5" />
                   </div>
                   <div className="min-w-0 flex-1">

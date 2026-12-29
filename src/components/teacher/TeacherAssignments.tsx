@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { CheckCircle2, ClipboardList, Copy, ExternalLink, Plus } from 'lucide-react';
 import { db, getFriendlyError } from '../../lib/firebase';
 import { writeAuditLog } from '../../lib/dataService';
+import { resolveTeacherScope } from '../../lib/migration';
 import { useApp } from '../AppContext';
 import {
   Assignment,
@@ -23,10 +24,60 @@ import {
   textareaClass,
 } from '../ui/Primitives';
 
+/**
+ * Teacher Assignments module.
+ * - NO numeric grades/scores/GPA (status + written feedback + revision workflow only).
+ * - Scopes subjects, groups, and students via `teachingAssignments` (with legacy fallback).
+ */
 export function TeacherAssignments() {
-  const { profile, subjects, groups, directoryUsers, assignments, submissions, refreshData, showToast } = useApp();
+  const {
+    profile,
+    isActualAdmin,
+    subjects,
+    groups,
+    teachingAssignments,
+    directoryUsers,
+    assignments,
+    submissions,
+    refreshData,
+    showToast,
+  } = useApp();
+
   const [tab, setTab] = useState<'tasks' | 'reviews' | 'templates'>('tasks');
   const [showCreate, setShowCreate] = useState(false);
+
+  const scope = useMemo(() => {
+    if (!profile) {
+      return { subjectIds: new Set<string>(), groupIds: new Set<string>(), assignments: [], usingLegacyFallback: true };
+    }
+    return resolveTeacherScope(profile.uid, subjects, teachingAssignments);
+  }, [profile, subjects, teachingAssignments]);
+
+  const scopedSubjects = useMemo(() => {
+    if (isActualAdmin) return subjects;
+    if (scope.subjectIds.size === 0) return [];
+    return subjects.filter((s) => scope.subjectIds.has(s.id));
+  }, [isActualAdmin, subjects, scope.subjectIds]);
+
+  const scopedGroups = useMemo(() => {
+    if (isActualAdmin) return groups;
+    if (scope.groupIds.size === 0) return [];
+    return groups.filter((g) => scope.groupIds.has(g.id));
+  }, [isActualAdmin, groups, scope.groupIds]);
+
+  const scopedStudents = useMemo(() => {
+    const allStudents = directoryUsers.filter((u) => u.role === 'student');
+    if (isActualAdmin) return allStudents;
+    if (scope.groupIds.size === 0) return [];
+    return allStudents.filter((st) => st.groupId && scope.groupIds.has(st.groupId));
+  }, [isActualAdmin, directoryUsers, scope.groupIds]);
+
+  const visibleAssignments = useMemo(() => {
+    if (isActualAdmin) return assignments;
+    return assignments.filter(
+      (a) => a.teacherId === profile?.uid || scope.subjectIds.has(a.subjectId)
+    );
+  }, [isActualAdmin, assignments, profile?.uid, scope.subjectIds]);
 
   // Assignment form state
   const [subjectId, setSubjectId] = useState('');
@@ -34,23 +85,20 @@ export function TeacherAssignments() {
   const [type, setType] = useState<AssignmentType>('Laboratoriya ishi');
   const [instructions, setInstructions] = useState('');
   const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10));
-  const [maxScore, setMaxScore] = useState(100);
   const [targetType, setTargetType] = useState<'group' | 'individual'>('group');
   const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
   const [isTemplate, setIsTemplate] = useState(false);
   const [attachUrl, setAttachUrl] = useState('');
 
-  // Review modal state
+  // Review modal state (status + written feedback ONLY, no numeric marks)
   const [reviewSub, setReviewSub] = useState<Submission | null>(null);
   const [feedback, setFeedback] = useState('');
-  const [score, setScore] = useState<string>('');
   const [reviewStatus, setReviewStatus] = useState<SubmissionStatus>('accepted');
   const [saving, setSaving] = useState(false);
 
-  const students = directoryUsers.filter((u) => u.role === 'student');
-  const activeTasks = assignments.filter((a) => !a.isTemplate);
-  const templates = assignments.filter((a) => a.isTemplate);
+  const activeTasks = visibleAssignments.filter((a) => !a.isTemplate);
+  const templates = visibleAssignments.filter((a) => a.isTemplate);
 
   const openFromTemplate = (tpl?: Assignment) => {
     if (tpl) {
@@ -58,16 +106,15 @@ export function TeacherAssignments() {
       setTitle(tpl.title);
       setType(tpl.type);
       setInstructions(tpl.instructions || '');
-      setMaxScore(tpl.maxScore || 100);
       setTargetType(tpl.targetType);
       setSelectedGroups(tpl.targetGroupIds || []);
       setIsTemplate(false);
       setAttachUrl(tpl.attachmentUrl || '');
     } else {
-      setSubjectId(subjects[0]?.id || '');
+      setSubjectId(scopedSubjects[0]?.id || '');
       setTitle('');
       setInstructions('');
-      setSelectedGroups(groups[0] ? [groups[0].id] : []);
+      setSelectedGroups(scopedGroups[0] ? [scopedGroups[0].id] : []);
       setSelectedStudents([]);
       setIsTemplate(false);
       setAttachUrl('');
@@ -82,9 +129,9 @@ export function TeacherAssignments() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    const sub = subjects.find((s) => s.id === subjectId) || subjects[0];
+    const sub = scopedSubjects.find((s) => s.id === subjectId) || scopedSubjects[0];
     if (!sub) {
-      showToast('Avval Admin panelda fan yarating.', 'error');
+      showToast('Sizga biriktirilgan fan topilmadi. Administratorga murojaat qiling.', 'error');
       return;
     }
     const cleanUrl = attachUrl.trim() ? safeUrl(attachUrl.trim()) : null;
@@ -106,7 +153,6 @@ export function TeacherAssignments() {
         type,
         instructions: instructions.trim(),
         dueDate,
-        maxScore: Number(maxScore) || 100,
         requireFile: true,
         isTemplate,
         targetType,
@@ -136,7 +182,6 @@ export function TeacherAssignments() {
   const openReview = (sub: Submission) => {
     setReviewSub(sub);
     setFeedback(sub.feedback || '');
-    setScore(typeof sub.score === 'number' ? String(sub.score) : '');
     setReviewStatus(sub.status === 'submitted' ? 'accepted' : sub.status);
   };
 
@@ -145,11 +190,9 @@ export function TeacherAssignments() {
     if (!profile || !reviewSub) return;
     setSaving(true);
     try {
-      const numericScore = score.trim() === '' ? undefined : Number(score);
       await updateDoc(doc(db, 'submissions', reviewSub.id), {
         status: reviewStatus,
         feedback: feedback.trim().slice(0, 2000),
-        ...(numericScore !== undefined && !Number.isNaN(numericScore) ? { score: numericScore } : {}),
         reviewedBy: profile.displayName,
         reviewedAt: new Date().toISOString(),
       });
@@ -160,7 +203,7 @@ export function TeacherAssignments() {
         `${reviewSub.studentName || reviewSub.studentId} ishi tekshirildi -> ${reviewStatus}`,
         reviewSub.id
       );
-      showToast('Baho va izoh saqlandi');
+      showToast('Qaror va izoh saqlandi');
       setReviewSub(null);
       await refreshData();
     } catch (err) {
@@ -174,12 +217,12 @@ export function TeacherAssignments() {
     <div className="space-y-6 animate-ux-enter">
       <PageHeader
         title="Topshiriqlar"
-        subtitle="Guruh yoki yakka talaba uchun topshiriqlar yarating, shablonlardan foydalaning va ishlarni tekshiring."
+        subtitle="Biriktirilgan guruh yoki talabalar uchun topshiriqlar yarating, izoh yozing va holatini boshqaring."
         action={
           <button
             type="button"
             onClick={() => openFromTemplate()}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px] transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer whitespace-nowrap min-h-[44px] transition-colors"
           >
             <Plus className="w-4 h-4" />
             Topshiriq yaratish
@@ -227,14 +270,14 @@ export function TeacherAssignments() {
               >
                 <div className="space-y-1 min-w-0">
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-                    <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">{a.type}</span> · {a.subjectTitle} ·{' '}
+                    <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">{a.type}</span> · {a.subjectTitle} ·{' '}
                     <span className="font-mono-num tabular-nums">Muddat: {formatShortDate(a.dueDate)}</span>
                   </p>
                   <h3 className="font-display font-semibold text-base text-[#0F172A] dark:text-white leading-snug">
                     {a.title}
                   </h3>
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8] tabular-nums">
-                    Manzil: {a.targetType === 'group' ? `${(a.targetGroupIds || []).length} ta guruh` : `${(a.targetStudentIds || []).length} ta talaba`} · Maks. {a.maxScore || 100} ball
+                    Manzil: {a.targetType === 'group' ? `${(a.targetGroupIds || []).length} ta guruh` : `${(a.targetStudentIds || []).length} ta talaba`}
                   </p>
                 </div>
                 <button
@@ -256,7 +299,7 @@ export function TeacherAssignments() {
           <EmptyState
             icon={CheckCircle2}
             title="Hozircha topshirilgan ishlar yo‘q"
-            description="Talabalar topshirgan ishlar baholash va izoh yozish uchun shu yerda ko‘rinadi."
+            description="Talabalar topshirgan ishlar tekshirish va izoh yozish uchun shu yerda ko‘rinadi."
           />
         ) : (
           <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155] rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] overflow-hidden">
@@ -272,17 +315,12 @@ export function TeacherAssignments() {
                   </p>
                   <div className="flex items-center gap-3 pt-0.5">
                     <StatusLabel status={sub.status} />
-                    {typeof sub.score === 'number' && (
-                      <span className="text-xs font-mono-num font-semibold text-[#0F172A] dark:text-white tabular-nums">
-                        {sub.score}/{sub.maxScore || 100}
-                      </span>
-                    )}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => openReview(sub)}
-                  className="px-4 py-2 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap min-h-[40px]"
+                  className="px-4 py-2 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-xs font-semibold shrink-0 cursor-pointer whitespace-nowrap min-h-[40px]"
                 >
                   Ishni tekshirish
                 </button>
@@ -306,13 +344,13 @@ export function TeacherAssignments() {
                 key={tpl.id}
                 className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-5 space-y-3"
               >
-                <p className="text-xs font-semibold text-[#7E22CE] dark:text-[#C084FC]">{tpl.type} · Shablon</p>
+                <p className="text-xs font-semibold text-[#A855F7]">{tpl.type} · Shablon</p>
                 <h3 className="font-display font-semibold text-base text-[#0F172A] dark:text-white">{tpl.title}</h3>
                 <p className="text-xs text-[#64748B] dark:text-[#94A3B8] line-clamp-2">{tpl.instructions || 'Tavsif kiritilmagan'}</p>
                 <button
                   type="button"
                   onClick={() => openFromTemplate(tpl)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer min-h-[36px]"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   Shablondan berish
@@ -330,7 +368,8 @@ export function TeacherAssignments() {
             <div>
               <label className={labelClass}>Fan</label>
               <select required value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className={inputClass}>
-                {subjects.map((s) => (
+                {scopedSubjects.length === 0 && <option value="">Biriktirilgan fan yo‘q</option>}
+                {scopedSubjects.map((s) => (
                   <option key={s.id} value={s.id}>{s.title}</option>
                 ))}
               </select>
@@ -368,25 +407,11 @@ export function TeacherAssignments() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={labelClass}>Topshirish muddati</label>
-              <input type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <label className={labelClass}>Maksimal ball</label>
-              <input
-                type="number"
-                min={1}
-                max={1000}
-                value={maxScore}
-                onChange={(e) => setMaxScore(Number(e.target.value))}
-                className={inputClass}
-              />
-            </div>
+          <div>
+            <label className={labelClass}>Topshirish muddati</label>
+            <input type="date" required value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={inputClass} />
           </div>
 
-          {/* Kimga beriladi */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="text-xs font-semibold text-[#475569] dark:text-[#CBD5E1]">Kimga biriktiriladi</label>
@@ -411,31 +436,35 @@ export function TeacherAssignments() {
 
             {targetType === 'group' ? (
               <div className="flex flex-wrap gap-2">
-                {groups.map((g) => {
-                  const checked = selectedGroups.includes(g.id);
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={checked}
-                      onClick={() => toggleArr(selectedGroups, g.id, setSelectedGroups)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer min-h-[36px] transition-colors ${
-                        checked
-                          ? 'border-[#4F46E5] bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#4F46E5] dark:text-[#818CF8]'
-                          : 'border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-[#94A3B8]'
-                      }`}
-                    >
-                      {g.name}
-                    </button>
-                  );
-                })}
+                {scopedGroups.length === 0 ? (
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">Sizga biriktirilgan guruhlar topilmadi.</p>
+                ) : (
+                  scopedGroups.map((g) => {
+                    const checked = selectedGroups.includes(g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        aria-pressed={checked}
+                        onClick={() => toggleArr(selectedGroups, g.id, setSelectedGroups)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer min-h-[36px] transition-colors ${
+                          checked
+                            ? 'border-[#6366F1] bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#6366F1] dark:text-[#818CF8]'
+                            : 'border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-[#94A3B8]'
+                        }`}
+                      >
+                        {g.name}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {students.length === 0 ? (
-                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">Hozircha ro‘yxatdan o‘tgan talabalar yo‘q.</p>
+                {scopedStudents.length === 0 ? (
+                  <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">Biriktirilgan guruhlarda talabalar topilmadi.</p>
                 ) : (
-                  students.map((st) => {
+                  scopedStudents.map((st) => {
                     const checked = selectedStudents.includes(st.uid);
                     return (
                       <button
@@ -445,7 +474,7 @@ export function TeacherAssignments() {
                         onClick={() => toggleArr(selectedStudents, st.uid, setSelectedStudents)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer min-h-[36px] transition-colors ${
                           checked
-                            ? 'border-[#4F46E5] bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#4F46E5] dark:text-[#818CF8]'
+                            ? 'border-[#6366F1] bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#6366F1] dark:text-[#818CF8]'
                             : 'border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-[#94A3B8]'
                         }`}
                       >
@@ -474,7 +503,7 @@ export function TeacherAssignments() {
               type="checkbox"
               checked={isTemplate}
               onChange={(e) => setIsTemplate(e.target.checked)}
-              className="rounded border-slate-300 text-[#4F46E5] w-4 h-4"
+              className="rounded border-slate-300 text-[#6366F1] w-4 h-4"
             />
             Shablon sifatida saqlash (keyinroq qayta foydalanish uchun)
           </label>
@@ -489,8 +518,8 @@ export function TeacherAssignments() {
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              disabled={saving || scopedSubjects.length === 0}
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               {saving ? 'Saqlanmoqda...' : isTemplate ? 'Shablonni saqlash' : 'E’lon qilish'}
             </button>
@@ -498,7 +527,7 @@ export function TeacherAssignments() {
         </form>
       </Modal>
 
-      {/* Ishni tekshirish modal */}
+      {/* Ishni tekshirish modal — faqat holat va yozma izoh */}
       <Modal
         open={!!reviewSub}
         title="Topshirilgan ishni tekshirish"
@@ -521,7 +550,7 @@ export function TeacherAssignments() {
                   href={safeUrl(reviewSub.attachmentUrl)!}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Yuborilgan havolani ochish
@@ -529,39 +558,25 @@ export function TeacherAssignments() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={labelClass}>Qaror holati</label>
-                <select
-                  value={reviewStatus}
-                  onChange={(e) => setReviewStatus(e.target.value as SubmissionStatus)}
-                  className={inputClass}
-                >
-                  <option value="under_review">Tekshirilmoqda</option>
-                  <option value="accepted">Qabul qilindi</option>
-                  <option value="revision_requested">Qayta ishlash</option>
-                  <option value="rejected">Rad etildi</option>
-                  <option value="closed">Yopilgan</option>
-                </select>
-              </div>
-              <div>
-                <label className={labelClass}>Ball (maks. {reviewSub.maxScore || 100})</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={reviewSub.maxScore || 1000}
-                  value={score}
-                  onChange={(e) => setScore(e.target.value)}
-                  placeholder="Ixtiyoriy"
-                  className={inputClass}
-                />
-              </div>
+            <div>
+              <label className={labelClass}>Tekshiruv holati</label>
+              <select
+                value={reviewStatus}
+                onChange={(e) => setReviewStatus(e.target.value as SubmissionStatus)}
+                className={inputClass}
+              >
+                <option value="under_review">Tekshirilmoqda</option>
+                <option value="accepted">Qabul qilindi</option>
+                <option value="revision_requested">Qayta ishlash so‘raldi</option>
+                <option value="rejected">Rad etildi</option>
+                <option value="closed">Yopilgan</option>
+              </select>
             </div>
 
             <div>
               <label className={labelClass}>O‘qituvchi izohi</label>
               <textarea
-                rows={3}
+                rows={4}
                 value={feedback}
                 onChange={(e) => setFeedback(e.target.value)}
                 placeholder="Foydali fikr va tavsiyalaringizni yozing..."
@@ -580,9 +595,9 @@ export function TeacherAssignments() {
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+                className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold cursor-pointer min-h-[44px]"
               >
-                {saving ? 'Saqlanmoqda...' : 'Bahoni saqlash'}
+                {saving ? 'Saqlanmoqda...' : 'Qarorni saqlash'}
               </button>
             </div>
           </form>

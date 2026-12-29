@@ -125,7 +125,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
       case 'timetable':
         return { Icon: AlertTriangle, bg: 'bg-[#FEF3C7] dark:bg-amber-500/20', text: 'text-[#B45309] dark:text-amber-300', label: 'Jadval' };
       case 'assignment':
-        return { Icon: ClipboardList, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#4F46E5] dark:text-indigo-300', label: 'Topshiriq' };
+        return { Icon: ClipboardList, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#6366F1] dark:text-indigo-300', label: 'Topshiriq' };
       case 'system':
         return { Icon: Shield, bg: 'bg-[#F1F5F9] dark:bg-slate-800', text: 'text-[#475569] dark:text-slate-300', label: 'Tizim' };
       default:
@@ -154,7 +154,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
               <Icon className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8]">
+              <span className="text-xs font-semibold text-[#6366F1] dark:text-[#818CF8]">
                 {meta.label}
                 {selected.urgent ? ' · Muhim' : ''}
               </span>
@@ -176,7 +176,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
           <button
             type="button"
             onClick={() => onNavigate(selected.target)}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-[12px] bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-[12px] bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer"
           >
             <span>Tegishli bo‘limni ochish</span>
             <ArrowRight className="w-4 h-4" />
@@ -210,7 +210,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
           <button
             type="button"
             onClick={markAllRead}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#1E293B] text-xs font-semibold text-[#6366F1] dark:text-[#818CF8] cursor-pointer whitespace-nowrap"
           >
             <CheckCheck className="w-4 h-4" />
             Hammasini o‘qish
@@ -226,7 +226,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
             onClick={() => setFilter(t.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
               filter === t.id
-                ? 'bg-[#4F46E5] text-white'
+                ? 'bg-[#6366F1] text-white'
                 : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-slate-300'
             }`}
           >
@@ -263,7 +263,7 @@ export function NotificationsView({ onNavigate }: { onNavigate: (target: string)
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    {unread && <span className="w-2 h-2 rounded-full bg-[#4F46E5] shrink-0" />}
+                    {unread && <span className="w-2 h-2 rounded-full bg-[#6366F1] shrink-0" />}
                     <p className="text-sm font-semibold text-[#0F172A] dark:text-white truncate">
                       {item.title}
                     </p>

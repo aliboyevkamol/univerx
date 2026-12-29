@@ -7,14 +7,15 @@ import {
   ChevronRight,
   ClipboardList,
   FileText,
+  GraduationCap,
   Search,
   X,
 } from 'lucide-react';
 import { useApp } from '../AppContext';
-import { DAY_NAMES } from '../../types/univerx';
+import { DAY_NAMES, STUDY_DOCUMENT_TYPES } from '../../types/univerx';
 import { EmptyState } from '../ui/Primitives';
 
-type FilterKey = 'all' | 'subjects' | 'assignments' | 'materials' | 'timetable' | 'announcements';
+type FilterKey = 'all' | 'study' | 'subjects' | 'assignments' | 'materials' | 'timetable' | 'announcements';
 
 interface SearchResult {
   id: string;
@@ -35,12 +36,22 @@ export function GlobalSearchView({
   onBack?: () => void;
   onNavigate: (target: string) => void;
 }) {
-  const { subjects, assignments, materials, timetable, announcements } = useApp();
+  const { subjects, assignments, materials, timetable, announcements, studyDocuments } = useApp();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKey>('all');
 
   const allItems = useMemo<SearchResult[]>(() => {
     const out: SearchResult[] = [];
+    studyDocuments.forEach((doc) => {
+      const meta = STUDY_DOCUMENT_TYPES.find((t) => t.type === doc.type);
+      out.push({
+        id: `doc_${doc.id}`,
+        kind: 'study',
+        title: doc.title,
+        subtitle: `${meta?.label || doc.type}${doc.subjectTitle ? ` · ${doc.subjectTitle}` : ''}`,
+        target: 'study',
+      });
+    });
     subjects.forEach((s) =>
       out.push({
         id: `sub_${s.id}`,
@@ -89,7 +100,7 @@ export function GlobalSearchView({
       })
     );
     return out;
-  }, [subjects, assignments, materials, timetable, announcements]);
+  }, [subjects, assignments, materials, timetable, announcements, studyDocuments]);
 
   const trimmed = query.trim().toLowerCase();
   const results = allItems.filter((item) => {
@@ -103,8 +114,10 @@ export function GlobalSearchView({
 
   const getIcon = (kind: SearchResult['kind']) => {
     switch (kind) {
+      case 'study':
+        return { Icon: GraduationCap, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#6366F1] dark:text-indigo-300', label: 'O‘qish hujjati' };
       case 'subjects':
-        return { Icon: BookOpen, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#4F46E5] dark:text-indigo-300', label: 'Fan' };
+        return { Icon: BookOpen, bg: 'bg-[#EEF2FF] dark:bg-indigo-500/20', text: 'text-[#6366F1] dark:text-indigo-300', label: 'Fan' };
       case 'assignments':
         return { Icon: ClipboardList, bg: 'bg-[#FEF3C7] dark:bg-amber-500/20', text: 'text-[#B45309] dark:text-amber-300', label: 'Topshiriq' };
       case 'materials':
@@ -118,6 +131,7 @@ export function GlobalSearchView({
 
   const tabs: { id: FilterKey; label: string }[] = [
     { id: 'all', label: 'Barchasi' },
+    { id: 'study', label: 'O‘qish' },
     { id: 'subjects', label: 'Fanlar' },
     { id: 'assignments', label: 'Topshiriqlar' },
     { id: 'materials', label: 'Materiallar' },
@@ -146,7 +160,7 @@ export function GlobalSearchView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Fan, topshiriq, dars, material yoki e’lon qidirish..."
-            className="w-full h-12 pl-11 pr-10 rounded-[14px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-sm text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4F46E5]"
+            className="w-full h-12 pl-11 pr-10 rounded-[14px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-sm text-[#0F172A] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#6366F1]"
           />
           {query && (
             <button
@@ -170,7 +184,7 @@ export function GlobalSearchView({
             onClick={() => setFilter(t.id)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               filter === t.id
-                ? 'bg-[#4F46E5] text-white'
+                ? 'bg-[#6366F1] text-white'
                 : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-slate-300'
             }`}
           >

@@ -2,15 +2,8 @@ import React, { useState } from 'react';
 import { Bell, LogOut, Monitor, Moon, Save, Shield, Sun } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { useTheme } from '../../lib/theme';
-import { NotificationPrefs, ThemeMode } from '../../types/univerx';
+import { NotificationPrefs, ROLE_LABELS, ThemeMode } from '../../types/univerx';
 import { Avatar, inputClass, labelClass, PageHeader } from '../ui/Primitives';
-
-const ROLE_LABELS: Record<string, string> = {
-  student: 'Talaba',
-  teacher: 'O‘qituvchi',
-  admin: 'Admin',
-  platform_admin: 'Platforma admini',
-};
 
 export function ProfileSettingsView() {
   const {
@@ -30,10 +23,12 @@ export function ProfileSettingsView() {
   const { theme, setTheme } = useTheme();
 
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
-  const [groupId, setGroupId] = useState(profile?.groupId || '');
-  const [facultyId, setFacultyId] = useState(profile?.facultyId || '');
   const [phone, setPhone] = useState(privateData?.phone || '');
   const [saving, setSaving] = useState(false);
+
+  const facultyName = faculties.find((f) => f.id === profile?.facultyId)?.name || 'Biriktirilmagan';
+  const groupLabel =
+    profile?.groupName || groups.find((g) => g.id === profile?.groupId)?.name || 'Biriktirilmagan';
 
   const prefs: NotificationPrefs = privateData?.notificationPrefs || {
     assignments: true,
@@ -49,12 +44,8 @@ export function ProfileSettingsView() {
     if (!displayName.trim()) return;
     setSaving(true);
     try {
-      const grp = groups.find((g) => g.id === groupId);
       await updateOwnProfile({
         displayName: displayName.trim().slice(0, 120),
-        facultyId: facultyId || '',
-        groupId: groupId || '',
-        groupName: grp?.name || '',
       });
       await updatePrivatePrefs({ phone: phone.trim().slice(0, 32) });
       showToast('Profil sozlamalari saqlandi');
@@ -93,8 +84,8 @@ export function ProfileSettingsView() {
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5 truncate">
               {privateData?.email || 'Tasdiqlangan hisob'} ·{' '}
-              <span className="font-semibold text-[#4F46E5] dark:text-[#818CF8]">
-                {ROLE_LABELS[profile?.role || ''] || profile?.role}
+              <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">
+                {ROLE_LABELS[profile?.role || 'student'] || profile?.role}
               </span>
               {university ? ` · ${university.shortName}` : ''}
             </p>
@@ -102,7 +93,7 @@ export function ProfileSettingsView() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] text-xs font-semibold text-[#EF4444] dark:text-[#F87171] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
           >
             <LogOut className="w-3.5 h-3.5" />
             Chiqish
@@ -131,36 +122,22 @@ export function ProfileSettingsView() {
             />
           </div>
           <div>
-            <label className={labelClass}>Fakultet</label>
-            <select
-              value={facultyId}
-              onChange={(e) => setFacultyId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">Fakultetni tanlang</option>
-              {faculties.map((f) => (
-                <option key={f.id} value={f.id}>{f.name}</option>
-              ))}
-            </select>
+            <label className={labelClass}>Fakultet (administrator belgilaydi)</label>
+            <div className="h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#F1F5F9] dark:bg-[#0F172A] text-sm text-[#64748B] dark:text-slate-300 flex items-center">
+              {facultyName}
+            </div>
           </div>
           <div>
-            <label className={labelClass}>Akademik guruh</label>
-            <select
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-              className={inputClass}
-            >
-              <option value="">Guruhni tanlang</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.name} ({g.courseYear}-kurs)</option>
-              ))}
-            </select>
+            <label className={labelClass}>Akademik guruh (administrator belgilaydi)</label>
+            <div className="h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#F1F5F9] dark:bg-[#0F172A] text-sm text-[#64748B] dark:text-slate-300 flex items-center">
+              {groupLabel}
+            </div>
           </div>
           <div className="sm:col-span-2 flex justify-end">
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer min-h-[44px]"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer min-h-[44px]"
             >
               <Save className="w-4 h-4" />
               {saving ? 'Saqlanmoqda...' : 'Profilni saqlash'}
@@ -190,7 +167,7 @@ export function ProfileSettingsView() {
                 onClick={() => handleThemeChange(opt.id)}
                 className={`flex flex-col sm:flex-row items-center justify-center gap-2 py-3 px-3 rounded-xl border text-sm font-medium transition-all cursor-pointer min-h-[48px] ${
                   active
-                    ? 'border-[#4F46E5] bg-[#EEF2FF] dark:bg-indigo-500/15 text-[#4F46E5] dark:text-[#818CF8]'
+                    ? 'border-[#6366F1] bg-[#EEF2FF] dark:bg-indigo-500/15 text-[#6366F1] dark:text-[#818CF8]'
                     : 'border-[#E2E8F0] dark:border-[#334155] text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50'
                 }`}
               >
@@ -205,7 +182,7 @@ export function ProfileSettingsView() {
       {/* Bildirishnomalar */}
       <section className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-6 space-y-4">
         <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-[#4F46E5] dark:text-[#818CF8]" />
+          <Bell className="w-4 h-4 text-[#6366F1] dark:text-[#818CF8]" />
           <h3 className="font-display font-semibold text-base text-[#0F172A] dark:text-white">
             Bildirishnoma sozlamalari
           </h3>
@@ -231,7 +208,7 @@ export function ProfileSettingsView() {
                 aria-label={item.label}
                 onClick={() => togglePref(item.key)}
                 className={`relative w-12 h-7 rounded-full transition-colors shrink-0 cursor-pointer ${
-                  prefs[item.key] ? 'bg-[#4F46E5]' : 'bg-slate-300 dark:bg-slate-700'
+                  prefs[item.key] ? 'bg-[#6366F1]' : 'bg-slate-300 dark:bg-slate-700'
                 }`}
               >
                 <span
@@ -249,7 +226,7 @@ export function ProfileSettingsView() {
       {isActualAdmin && (
         <section className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-6 space-y-3">
           <div className="flex items-center gap-2">
-            <Shield className="w-4 h-4 text-[#7E22CE] dark:text-[#C084FC]" />
+            <Shield className="w-4 h-4 text-[#A855F7]" />
             <h3 className="font-display font-semibold text-base text-[#0F172A] dark:text-white">
               Administrator ishchi oynasi
             </h3>
@@ -266,7 +243,7 @@ export function ProfileSettingsView() {
                 onClick={() => setWorkspaceRole(r)}
                 className={`py-2.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer min-h-[42px] ${
                   workspaceRole === r
-                    ? 'border-[#4F46E5] bg-[#4F46E5] text-white'
+                    ? 'border-[#6366F1] bg-[#6366F1] text-white'
                     : 'border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-[#CBD5E1] hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
                 }`}
               >

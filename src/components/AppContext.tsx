@@ -23,19 +23,29 @@ import {
 } from '../lib/firebase';
 import { DEFAULT_UNIVERSITY_ID, isSeeded } from '../lib/dataService';
 import {
+  AcademicYear,
   Announcement,
   Assignment,
   AuditLog,
   CampusEvent,
+  canWriteAdmin,
   Classroom,
   Consultation,
   Conversation,
+  Department,
   Faculty,
   Group,
+  hasAdminAccess,
+  ImportHistoryRecord,
   LearningMaterial,
   NotificationPrefs,
+  Semester,
+  StudyDocument,
+  StudyProgram,
+  Subgroup,
   Subject,
   Submission,
+  TeachingAssignment,
   TimetableEntry,
   University,
   UserPrivate,
@@ -49,29 +59,38 @@ export interface AppContextValue {
   profile: UserProfile | null;
   privateData: UserPrivate | null;
   isActualAdmin: boolean;
+  canAdminWrite: boolean;
   workspaceRole: 'student' | 'teacher' | 'admin';
   setWorkspaceRole: (role: 'student' | 'teacher' | 'admin') => void;
   university: University | null;
   universities: University[];
   faculties: Faculty[];
+  departments: Department[];
+  studyPrograms: StudyProgram[];
+  academicYears: AcademicYear[];
+  semesters: Semester[];
   groups: Group[];
+  subgroups: Subgroup[];
   subjects: Subject[];
+  teachingAssignments: TeachingAssignment[];
   classrooms: Classroom[];
   timetable: TimetableEntry[];
   assignments: Assignment[];
   submissions: Submission[];
   materials: LearningMaterial[];
+  studyDocuments: StudyDocument[];
   announcements: Announcement[];
   consultations: Consultation[];
   campusEvents: CampusEvent[];
   conversations: Conversation[];
   directoryUsers: UserProfile[];
   auditLogs: AuditLog[];
+  importHistory: ImportHistoryRecord[];
   dataLoading: boolean;
   dataError: string | null;
   seeded: boolean;
   refreshData: () => Promise<void>;
-  updateOwnProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'facultyId' | 'groupId' | 'groupName' | 'department'>>) => Promise<void>;
+  updateOwnProfile: (patch: Partial<Pick<UserProfile, 'displayName' | 'photoURL'>>) => Promise<void>;
   updatePrivatePrefs: (patch: Partial<Pick<UserPrivate, 'phone' | 'theme' | 'notificationPrefs'>>) => Promise<void>;
   handleSignOut: () => Promise<void>;
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
@@ -99,19 +118,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [universities, setUniversities] = useState<University[]>([]);
   const [faculties, setFaculties] = useState<Faculty[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [studyPrograms, setStudyPrograms] = useState<StudyProgram[]>([]);
+  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
+  const [semesters, setSemesters] = useState<Semester[]>([]);
   const [groups, setGroups] = useState<Group[]>([]);
+  const [subgroups, setSubgroups] = useState<Subgroup[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [teachingAssignments, setTeachingAssignments] = useState<TeachingAssignment[]>([]);
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [timetable, setTimetable] = useState<TimetableEntry[]>([]);
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [materials, setMaterials] = useState<LearningMaterial[]>([]);
+  const [studyDocuments, setStudyDocuments] = useState<StudyDocument[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [consultations, setConsultations] = useState<Consultation[]>([]);
   const [campusEvents, setCampusEvents] = useState<CampusEvent[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [directoryUsers, setDirectoryUsers] = useState<UserProfile[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [importHistory, setImportHistory] = useState<ImportHistoryRecord[]>([]);
 
   const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -128,11 +155,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  const isBootstrapUser = Boolean(
+    firebaseUser?.emailVerified &&
+      (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+  );
+
   const isActualAdmin: boolean = Boolean(
-    profile &&
-      (profile.role === 'admin' ||
-        profile.role === 'platform_admin' ||
-        (firebaseUser?.emailVerified && firebaseUser.email === BOOTSTRAP_ADMIN_EMAIL))
+    profile && (hasAdminAccess(profile.role) || isBootstrapUser)
+  );
+
+  const canAdminWrite: boolean = Boolean(
+    profile && (canWriteAdmin(profile.role) || isBootstrapUser)
   );
 
   const setWorkspaceRole = useCallback(
@@ -156,6 +189,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
         setPrivateData(null);
         setConversations([]);
+        setStudyDocuments([]);
         setAuthReady(true);
         return;
       }
@@ -163,25 +197,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const userRef = doc(db, 'users', user.uid);
         const snap = await getDoc(userRef);
-        const isBootstrap = user.emailVerified && user.email === BOOTSTRAP_ADMIN_EMAIL;
+        const normalizedEmail = (user.email || '').trim().toLowerCase();
+        const isBootstrap = Boolean(
+          user.emailVerified && normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+        );
         const now = new Date().toISOString();
+        const rawName = (user.displayName || (user.email ? user.email.split('@')[0] : '')).trim();
+        const safeName = (rawName.length >= 2 ? rawName : 'UniverX foydalanuvchi').slice(0, 120);
+        const safePhoto = (user.photoURL || '').slice(0, 500);
+        const safeEmail = (user.email || '').slice(0, 160);
 
         let loadedProfile: UserProfile;
         if (snap.exists()) {
           loadedProfile = snap.data() as UserProfile;
           if (isBootstrap && loadedProfile.role !== 'platform_admin' && loadedProfile.role !== 'admin') {
-            loadedProfile = { ...loadedProfile, role: 'platform_admin', updatedAt: now };
-            await setDoc(userRef, loadedProfile);
+            loadedProfile = { ...loadedProfile, role: 'platform_admin', status: 'active', updatedAt: now };
+            await updateDoc(userRef, { role: 'platform_admin', status: 'active', updatedAt: now });
           }
         } else {
           const initialRole: UserRole = isBootstrap ? 'platform_admin' : 'student';
           loadedProfile = {
             uid: user.uid,
-            displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'UniverX User'),
+            displayName: safeName,
             role: initialRole,
             status: 'active',
             universityId: DEFAULT_UNIVERSITY_ID,
-            photoURL: user.photoURL || '',
+            photoURL: safePhoto,
             createdAt: now,
             updatedAt: now,
           };
@@ -197,7 +238,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } else {
           const priv: UserPrivate = {
             uid: user.uid,
-            email: user.email || '',
+            email: safeEmail,
             phone: '',
             theme: 'system',
             notificationPrefs: DEFAULT_PREFS,
@@ -207,14 +248,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setPrivateData(priv);
         }
 
-        // Default workspace role matching actual role
-        if (loadedProfile.role === 'admin' || loadedProfile.role === 'platform_admin' || isBootstrap) {
+        // Default workspace role matching actual server-verified role
+        if (hasAdminAccess(loadedProfile.role) || isBootstrap) {
           setWorkspaceRoleState('admin');
         } else if (loadedProfile.role === 'teacher') {
           setWorkspaceRoleState('teacher');
         } else {
           setWorkspaceRoleState('student');
         }
+        setDataError(null);
       } catch (err) {
         console.error('Failed to bootstrap profile:', err);
         setDataError(getFriendlyError(err));
@@ -229,13 +271,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     name: string,
     uniId: string,
     extraWhere?: ReturnType<typeof where>,
-    max = 80
+    max = 100
   ): Promise<T[]> => {
     try {
       const colRef = collection(db, name);
       const q = extraWhere
         ? query(colRef, extraWhere, limit(max))
-        : name === 'universities' || name === 'auditLogs'
+        : name === 'universities'
         ? query(colRef, limit(max))
         : query(colRef, where('universityId', '==', uniId), limit(max));
       const snap = await getDocs(q);
@@ -252,17 +294,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDataError(null);
     const uniId = profile.universityId || DEFAULT_UNIVERSITY_ID;
     const isAdminUser =
-      profile.role === 'admin' ||
-      profile.role === 'platform_admin' ||
-      (firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAP_ADMIN_EMAIL);
+      hasAdminAccess(profile.role) ||
+      (firebaseUser.emailVerified &&
+        (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase());
 
     try {
       const [
         seedFlag,
         unis,
         facs,
+        depts,
+        progs,
+        years,
+        sems,
         grps,
+        subgrps,
         subs,
+        teachAsgs,
         rooms,
         tt,
         asgs,
@@ -271,27 +319,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cons,
         evts,
         usersList,
+        docsList,
       ] = await Promise.all([
         isSeeded(),
         loadCollection<University>('universities', uniId, undefined, 20),
-        loadCollection<Faculty>('faculties', uniId, undefined, 50),
-        loadCollection<Group>('groups', uniId, undefined, 60),
-        loadCollection<Subject>('subjects', uniId, undefined, 80),
-        loadCollection<Classroom>('classrooms', uniId, undefined, 60),
-        loadCollection<TimetableEntry>('timetableEntries', uniId, undefined, 120),
-        loadCollection<Assignment>('assignments', uniId, undefined, 100),
-        loadCollection<LearningMaterial>('learningMaterials', uniId, undefined, 100),
+        loadCollection<Faculty>('faculties', uniId, undefined, 60),
+        loadCollection<Department>('departments', uniId, undefined, 80),
+        loadCollection<StudyProgram>('studyPrograms', uniId, undefined, 80),
+        loadCollection<AcademicYear>('academicYears', uniId, undefined, 20),
+        loadCollection<Semester>('semesters', uniId, undefined, 40),
+        loadCollection<Group>('groups', uniId, undefined, 80),
+        loadCollection<Subgroup>('subgroups', uniId, undefined, 120),
+        loadCollection<Subject>('subjects', uniId, undefined, 100),
+        loadCollection<TeachingAssignment>('teachingAssignments', uniId, undefined, 150),
+        loadCollection<Classroom>('classrooms', uniId, undefined, 80),
+        loadCollection<TimetableEntry>('timetableEntries', uniId, undefined, 150),
+        loadCollection<Assignment>('assignments', uniId, undefined, 120),
+        loadCollection<LearningMaterial>('learningMaterials', uniId, undefined, 120),
         loadCollection<Announcement>('announcements', uniId, undefined, 60),
         loadCollection<Consultation>('consultations', uniId, undefined, 80),
         loadCollection<CampusEvent>('campusEvents', uniId, undefined, 40),
-        loadCollection<UserProfile & { id: string }>('users', uniId, undefined, 100),
+        loadCollection<UserProfile & { id: string }>('users', uniId, undefined, 150),
+        loadCollection<StudyDocument>(
+          'studyDocuments',
+          uniId,
+          where('ownerId', '==', firebaseUser.uid),
+          80
+        ),
       ]);
 
       setSeeded(seedFlag);
       setUniversities(unis);
       setFaculties(facs);
+      setDepartments(depts);
+      setStudyPrograms(progs);
+      setAcademicYears(years);
+      setSemesters(sems);
       setGroups(grps);
+      setSubgroups(subgrps);
       setSubjects(subs);
+      setTeachingAssignments(teachAsgs);
       setClassrooms(rooms);
       setTimetable(tt);
       setAssignments(asgs.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')));
@@ -300,6 +367,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setConsultations(cons.sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)));
       setCampusEvents(evts);
       setDirectoryUsers(usersList);
+      setStudyDocuments(docsList.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')));
 
       // Submissions scoped strictly by role (enforced by Firestore rules too!)
       let subRows: Submission[] = [];
@@ -323,10 +391,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setSubmissions(subRows.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || '')));
 
       if (isAdminUser) {
-        const logs = await loadCollection<AuditLog>('auditLogs', uniId, undefined, 100);
+        const [logs, imports] = await Promise.all([
+          loadCollection<AuditLog>('auditLogs', uniId, undefined, 120),
+          loadCollection<ImportHistoryRecord>('importHistory', uniId, undefined, 60),
+        ]);
         setAuditLogs(logs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+        setImportHistory(imports.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
       } else {
         setAuditLogs([]);
+        setImportHistory([]);
       }
     } catch (err) {
       setDataError(getFriendlyError(err));
@@ -345,11 +418,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authReady || !firebaseUser || !profile) return;
     const isAdminUser =
-      profile.role === 'admin' ||
-      profile.role === 'platform_admin' ||
-      (firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAP_ADMIN_EMAIL);
+      hasAdminAccess(profile.role) ||
+      (firebaseUser.emailVerified &&
+        (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase());
+    const uniId = profile.universityId || DEFAULT_UNIVERSITY_ID;
     const q = isAdminUser
-      ? query(collection(db, 'conversations'), limit(40))
+      ? query(collection(db, 'conversations'), where('universityId', '==', uniId), limit(40))
       : query(collection(db, 'conversations'), where('memberIds', 'array-contains', firebaseUser.uid), limit(40));
 
     const unsub = onSnapshot(
@@ -365,13 +439,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     );
     return () => unsub();
-  }, [authReady, firebaseUser, profile?.uid, profile?.role]);
+  }, [authReady, firebaseUser, profile?.uid, profile?.role, profile?.universityId]);
 
+  /**
+   * Self-service profile update strictly limited to displayName and photoURL.
+   * Students cannot self-assign role, status, universityId, facultyId, or groupId.
+   */
   const updateOwnProfile = async (
-    patch: Partial<Pick<UserProfile, 'displayName' | 'facultyId' | 'groupId' | 'groupName' | 'department'>>
+    patch: Partial<Pick<UserProfile, 'displayName' | 'photoURL'>>
   ) => {
     if (!profile) return;
-    const next = { ...patch, updatedAt: new Date().toISOString() };
+    const next: Partial<UserProfile> = { updatedAt: new Date().toISOString() };
+    if (typeof patch.displayName === 'string') {
+      next.displayName = patch.displayName.trim().slice(0, 120);
+    }
+    if (typeof patch.photoURL === 'string') {
+      next.photoURL = patch.photoURL.trim().slice(0, 500);
+    }
     try {
       await updateDoc(doc(db, 'users', profile.uid), next);
       setProfile((prev) => (prev ? { ...prev, ...next } : prev));
@@ -408,24 +492,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         profile,
         privateData,
         isActualAdmin,
+        canAdminWrite,
         workspaceRole,
         setWorkspaceRole,
         university,
         universities,
         faculties,
+        departments,
+        studyPrograms,
+        academicYears,
+        semesters,
         groups,
+        subgroups,
         subjects,
+        teachingAssignments,
         classrooms,
         timetable,
         assignments,
         submissions,
         materials,
+        studyDocuments,
         announcements,
         consultations,
         campusEvents,
         conversations,
         directoryUsers,
         auditLogs,
+        importHistory,
         dataLoading,
         dataError,
         seeded,

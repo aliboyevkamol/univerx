@@ -178,7 +178,6 @@ export function StudentAssignments({
           attachmentName: combinedNames,
           attachmentMeta: combinedMeta,
           attemptCount: 1,
-          maxScore: selectedAsg.maxScore || 100,
           submittedAt: now,
         });
       }
@@ -206,7 +205,7 @@ export function StudentAssignments({
         : statusKey === 'revision_requested' || statusKey === 'rejected'
         ? 'bg-[#FEE2E2] text-[#B91C1C] dark:bg-red-500/20 dark:text-red-300'
         : statusKey === 'submitted' || statusKey === 'under_review'
-        ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-indigo-500/20 dark:text-indigo-300'
+        ? 'bg-[#EEF2FF] text-[#6366F1] dark:bg-indigo-500/20 dark:text-indigo-300'
         : 'bg-[#DCFCE7] text-[#15803D] dark:bg-emerald-500/20 dark:text-emerald-300';
 
     const materialsList: { id: string; name: string; meta: string; url: string }[] = [];
@@ -333,7 +332,7 @@ export function StudentAssignments({
           {/* Teacher Feedback (when available) */}
           {existing?.feedback && (
             <div className="rounded-2xl bg-[#EEF2FF]/70 dark:bg-indigo-500/10 border border-[#C7D2FE] dark:border-indigo-500/30 p-4 space-y-1">
-              <p className="text-xs font-bold text-[#4F46E5] dark:text-indigo-300">
+              <p className="text-xs font-bold text-[#6366F1] dark:text-indigo-300">
                 {uz.assignment.teacherFeedback}
               </p>
               <p className="text-sm text-[#0F172A] dark:text-slate-200 leading-relaxed">
@@ -361,11 +360,7 @@ export function StudentAssignments({
                   {existing.submittedAt ? formatUzDate(existing.submittedAt, true) : '—'}
                 </p>
               </div>
-              {typeof existing.score === 'number' && (
-                <span className="font-display text-sm font-bold text-[#6366F1] dark:text-indigo-300">
-                  {existing.score} / {existing.maxScore || selectedAsg.maxScore || 100}
-                </span>
-              )}
+              <StatusLabel status={existing.status} />
             </div>
           )}
 
@@ -525,8 +520,8 @@ export function StudentAssignments({
               onClick={() => setTypeFilter(t)}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
                 active
-                  ? 'bg-[#4F46E5] text-white shadow-sm'
-                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-[#CBD5E1] hover:border-[#4F46E5]/50'
+                  ? 'bg-[#6366F1] text-white shadow-sm'
+                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-[#475569] dark:text-[#CBD5E1] hover:border-[#6366F1]/50'
               }`}
             >
               {t === 'All' ? uz.assignment.filterAll : t}
@@ -550,7 +545,7 @@ export function StudentAssignments({
                 key={asg.id}
                 type="button"
                 onClick={() => openDetail(asg)}
-                className="text-left rounded-[20px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 flex items-start gap-3.5 shadow-[0_8px_24px_-14px_rgba(15,23,42,0.1)] hover:border-[#4F46E5]/50 transition-all cursor-pointer"
+                className="text-left rounded-[20px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-4 sm:p-5 flex items-start gap-3.5 shadow-[0_8px_24px_-14px_rgba(15,23,42,0.1)] hover:border-[#6366F1]/50 transition-all cursor-pointer"
               >
                 <div className="w-12 h-12 rounded-2xl bg-[#EEF2FF] dark:bg-indigo-500/15 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
                   <ClipboardCheck className="w-6 h-6" />

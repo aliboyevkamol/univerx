@@ -27,9 +27,14 @@ export function getStudentNavItems(badges: { assignments?: number; messages?: nu
   return [
     { id: 'home', label: uz.nav.home, icon: Home },
     { id: 'timetable', label: uz.nav.timetable, icon: Calendar },
-    { id: 'assignments', label: uz.nav.assignments, icon: GraduationCap, badge: badges.assignments, isCenter: true },
+    { id: 'study', label: 'O‘qish', icon: GraduationCap, isCenter: true },
     { id: 'subjects', label: uz.nav.subjects, icon: BookOpen },
-    { id: 'more', label: uz.nav.more, icon: LayoutGrid, badge: (badges.messages || 0) + (badges.announcements || 0) },
+    {
+      id: 'more',
+      label: uz.nav.more,
+      icon: LayoutGrid,
+      badge: (badges.assignments || 0) + (badges.messages || 0) + (badges.announcements || 0),
+    },
   ];
 }
 
@@ -56,8 +61,10 @@ export function getAdminNavItems(): NavItem[] {
 export const ADMIN_SIDEBAR_ITEMS: { id: string; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: uz.nav.overview, icon: Home },
   { id: 'structure', label: uz.nav.structure, icon: BookOpen },
+  { id: 'teaching', label: 'Biriktiruvlar', icon: Users },
   { id: 'users', label: uz.nav.users, icon: Users },
   { id: 'timetable', label: uz.nav.timetable, icon: Calendar },
+  { id: 'import', label: 'CSV Import', icon: ClipboardList },
   { id: 'announcements', label: uz.nav.announcements, icon: Bell },
   { id: 'teachercodes', label: 'O‘qituvchi kodlari', icon: KeyRound },
   { id: 'reports', label: uz.nav.reports, icon: ClipboardList },

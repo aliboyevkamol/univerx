@@ -27,7 +27,7 @@ export function TeacherMoreHub({ onOpen }: { onOpen: (section: string) => void }
               onClick={() => onOpen(item.id)}
               className="w-full text-left p-4 sm:p-5 flex items-center gap-4 hover:bg-[#F8FAFC] dark:hover:bg-slate-800/50 transition-colors cursor-pointer min-h-[68px]"
             >
-              <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#4F46E5] dark:text-indigo-300 flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-[12px] bg-[#EEF2FF] dark:bg-indigo-500/20 text-[#6366F1] dark:text-indigo-300 flex items-center justify-center shrink-0">
                 <Icon className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">

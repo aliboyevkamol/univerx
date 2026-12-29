@@ -24,7 +24,7 @@ function getClassState(startTime: string, endTime: string): 'current' | 'upcomin
 
 /**
  * Matches Stitch s10–s16:
- * Haftalik/Kunlik toggle, 6-day pill strip, active #4F46E5 lesson card, and clickable
+ * Haftalik/Kunlik toggle, 6-day pill strip, active #6366F1 lesson card, and clickable
  * Dars tafsilotlari modal covering s12 (lesson), s13 (teacher), and s14 (classroom).
  */
 export function StudentTimetable() {
@@ -75,7 +75,7 @@ export function StudentTimetable() {
               onClick={() => setMode(m)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer min-h-[34px] ${
                 mode === m
-                  ? 'bg-[#4F46E5] text-white'
+                  ? 'bg-[#6366F1] text-white'
                   : 'text-[#475569] dark:text-[#CBD5E1] hover:text-[#0F172A] dark:hover:text-white'
               }`}
             >
@@ -103,7 +103,7 @@ export function StudentTimetable() {
             <button
               type="button"
               onClick={() => setShowAllGroups((v) => !v)}
-              className="text-[11px] font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:underline cursor-pointer"
+              className="text-[11px] font-semibold text-[#6366F1] dark:text-[#818CF8] hover:underline cursor-pointer"
             >
               {showAllGroups ? 'Faqat mening guruhim' : 'Barcha guruhlar'}
             </button>
@@ -131,8 +131,8 @@ export function StudentTimetable() {
               onClick={() => setSelectedDay(day)}
               className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-[14px] border transition-colors cursor-pointer min-h-[60px] ${
                 active
-                  ? 'bg-[#4F46E5] border-[#4F46E5] text-white'
-                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] text-[#0F172A] dark:text-slate-200 hover:border-[#4F46E5]/50'
+                  ? 'bg-[#6366F1] border-[#6366F1] text-white'
+                  : 'bg-[#FFFFFF] dark:bg-[#1E293B] border-[#E2E8F0] dark:border-[#334155] text-[#0F172A] dark:text-slate-200 hover:border-[#6366F1]/50'
               }`}
             >
               <span className={`text-[11px] font-medium ${active ? 'text-indigo-100' : 'text-[#64748B] dark:text-slate-400'}`}>
@@ -163,15 +163,15 @@ export function StudentTimetable() {
                 onClick={() => setSelectedLesson(entry)}
                 className={`w-full text-left rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] p-4 sm:p-5 space-y-2.5 transition-colors cursor-pointer ${
                   isCurrent
-                    ? 'border-[1.5px] border-[#4F46E5] dark:border-[#818CF8]'
-                    : 'border border-[#E2E8F0] dark:border-[#334155] hover:border-[#4F46E5]/50'
+                    ? 'border-[1.5px] border-[#6366F1] dark:border-[#818CF8]'
+                    : 'border border-[#E2E8F0] dark:border-[#334155] hover:border-[#6366F1]/50'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold font-mono-num ${
                       isCurrent
-                        ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-[#312E81] dark:text-[#C7D2FE]'
+                        ? 'bg-[#EEF2FF] text-[#6366F1] dark:bg-[#312E81] dark:text-[#C7D2FE]'
                         : 'text-[#475569] dark:text-slate-300'
                     }`}
                   >
@@ -181,7 +181,7 @@ export function StudentTimetable() {
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                       entry.classType === "Ma'ruza"
-                        ? 'bg-[#EEF2FF] text-[#4F46E5] dark:bg-indigo-500/20 dark:text-indigo-300'
+                        ? 'bg-[#EEF2FF] text-[#6366F1] dark:bg-indigo-500/20 dark:text-indigo-300'
                         : entry.classType === 'Laboratoriya'
                         ? 'bg-[#FAF5FF] text-[#7E22CE] dark:bg-purple-500/20 dark:text-purple-300'
                         : 'bg-[#F1F5F9] text-[#475569] dark:bg-slate-800 dark:text-slate-300'
@@ -231,7 +231,7 @@ export function StudentTimetable() {
                 {selectedLesson.subjectTitle}
               </h3>
               <p className="text-xs text-[#475569] dark:text-slate-300 mt-1 flex items-center gap-1.5 font-mono-num">
-                <Clock className="w-3.5 h-3.5 text-[#4F46E5]" />
+                <Clock className="w-3.5 h-3.5 text-[#6366F1]" />
                 {selectedLesson.startTime} – {selectedLesson.endTime}
                 {selectedLesson.groupName ? ` · ${selectedLesson.groupName}` : ''}
               </p>

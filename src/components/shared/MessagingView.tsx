@@ -178,7 +178,7 @@ export function MessagingView() {
           <button
             type="button"
             onClick={() => setShowNew(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap min-h-[44px]"
           >
             <Plus className="w-4 h-4" />
             Yangi suhbat
@@ -239,7 +239,7 @@ export function MessagingView() {
                           : 'hover:bg-[#F8FAFC] dark:hover:bg-slate-800/40'
                       }`}
                     >
-                      <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F1F5F9] dark:bg-slate-800 text-[#4F46E5] dark:text-[#818CF8]">
+                      <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center bg-[#F1F5F9] dark:bg-slate-800 text-[#6366F1] dark:text-[#818CF8]">
                         {conv.kind === 'direct' ? (
                           <MessageSquare className="w-4 h-4" />
                         ) : (
@@ -316,7 +316,7 @@ export function MessagingView() {
                           <div
                             className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                               isMe
-                                ? 'bg-[#4F46E5] text-white rounded-br-md'
+                                ? 'bg-[#6366F1] text-white rounded-br-md'
                                 : 'bg-[#FFFFFF] dark:bg-[#1E293B] text-[#0F172A] dark:text-slate-100 border border-[#E2E8F0] dark:border-[#334155] rounded-bl-md'
                             }`}
                           >
@@ -327,7 +327,7 @@ export function MessagingView() {
                                 target="_blank"
                                 rel="noreferrer"
                                 className={`mt-2 inline-flex items-center gap-1.5 text-xs underline ${
-                                  isMe ? 'text-indigo-100' : 'text-[#4F46E5] dark:text-[#818CF8]'
+                                  isMe ? 'text-indigo-100' : 'text-[#6366F1] dark:text-[#818CF8]'
                                 }`}
                               >
                                 <Link2 className="w-3.5 h-3.5" />
@@ -364,7 +364,7 @@ export function MessagingView() {
                       aria-pressed={showAttach}
                       className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
                         showAttach
-                          ? 'bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#4F46E5] dark:text-[#818CF8]'
+                          ? 'bg-[#EEF2FF] dark:bg-indigo-950/60 text-[#6366F1] dark:text-[#818CF8]'
                           : 'text-[#64748B] dark:text-[#94A3B8] hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
                       }`}
                     >
@@ -383,7 +383,7 @@ export function MessagingView() {
                       type="submit"
                       disabled={sending || !draft.trim()}
                       aria-label="Xabar yuborish"
-                      className="w-11 h-11 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                      className="w-11 h-11 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
                     </button>
@@ -465,7 +465,7 @@ export function MessagingView() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
+              className="px-5 py-2.5 rounded-xl bg-[#6366F1] hover:bg-[#4F46E5] text-white text-sm font-semibold cursor-pointer min-h-[44px]"
             >
               Yaratish
             </button>

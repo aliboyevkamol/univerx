@@ -80,16 +80,16 @@ export function handleFirestoreError(
 export function getFriendlyError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
   if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
-    return 'You do not have permission to perform this action.';
+    return 'Ushbu amalni bajarish uchun ruxsat yetarli emas.';
   }
   if (raw.includes('Quota exceeded')) {
-    return 'Daily database quota reached. Please try again tomorrow.';
+    return 'Ma’lumotlar bazasining kunlik kvotasi tugadi. Ertaga qayta urinib ko‘ring.';
   }
   if (raw.includes('popup-closed-by-user')) {
-    return 'Sign-in window was closed before completing.';
+    return 'Kirish oynasi yakunlanmasdan yopildi.';
   }
   if (raw.includes('unavailable') || raw.includes('network')) {
-    return 'Network connection interrupted. Please check your connection and retry.';
+    return 'Tarmoq aloqasi uzildi. Internetni tekshirib, qayta urinib ko‘ring.';
   }
-  return 'Something went wrong while communicating with the server. Please try again.';
+  return 'Server bilan bog‘lanishda xatolik yuz berdi. Qayta urinib ko‘ring.';
 }
