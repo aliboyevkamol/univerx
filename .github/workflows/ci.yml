@@ -1,0 +1,64 @@
+name: UniverX CI & Security Gate
+
+on:
+  push:
+    branches: [main, release/univerx-production-hardening]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 17 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck & lint
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Run unit & scale tests
+        run: npm test
+
+      - name: Install Firebase CLI & rules-unit-testing
+        run: |
+          npm install -g firebase-tools
+          npm install --no-save @firebase/rules-unit-testing
+
+      - name: Run Firestore Security Rules Emulator tests
+        run: firebase emulators:exec --only firestore "npx tsx --test tests/firestore.rules.test.ts"
+
+      - name: Install & build Cloud Functions
+        run: |
+          cd functions
+          npm ci
+          npm run build
+
+      - name: Build production frontend bundle
+        run: npm run build
+
+      - name: Dependency vulnerability audit (high/critical)
+        run: |
+          npm audit --audit-level=high
+          npm --prefix functions audit --audit-level=high
+
+      - name: Secret & forbidden feature scan
+        run: |
+          ! grep -rnE "AIza[0-9A-Za-z_-]{35}|BEGIN PRIVATE KEY|INVITE_HMAC_SECRET=" src/ public/
+          ! grep -rnE "@google/genai|maxScore|GPA|hemis" src/ --exclude-dir=node_modules

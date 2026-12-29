@@ -46,6 +46,32 @@ export async function hashTeacherCode(code: string, salt: string): Promise<strin
 }
 
 /**
+ * Deterministic non-secret lookup hash used ONLY as a fallback when the Cloud Function
+ * creator endpoint (`VITE_TEACHER_INVITE_CREATE_ENDPOINT`) is not yet deployed.
+ * In production, `createTeacherInvitation` computes a server-keyed HMAC-SHA256 instead.
+ */
+export async function computeFallbackCodeLookupHash(universityId: string, code: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(`univerx-lookup:${universityId.trim()}:${code.trim()}`);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
+ * Splits an array into fixed-size chunks for safe Firestore batch commits.
+ */
+export function chunkArray<T>(items: T[], size = 400): T[][] {
+  const safeSize = Math.max(1, Math.min(size, 450));
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += safeSize) {
+    out.push(items.slice(i, i + safeSize));
+  }
+  return out;
+}
+
+/**
  * Converts HH:MM to minutes since midnight. Returns null if invalid.
  */
 export function parseTimeToMinutes(time: string): number | null {
@@ -78,10 +104,20 @@ export function detectTimetableConflicts(
 
   const conflicts: TimetableConflict[] = [];
   const normRoom = candidate.classroom.trim().toLowerCase();
+  const cTeachers = new Set<string>(
+    [candidate.teacherId, candidate.substituteTeacherId, ...(candidate.assistantTeacherIds || [])].filter(
+      (id): id is string => Boolean(id)
+    )
+  );
 
   for (const entry of existing) {
     if (candidate.id && entry.id === candidate.id) continue;
     if (entry.dayOfWeek !== candidate.dayOfWeek) continue;
+
+    // Different semesters do not conflict with each other
+    if (candidate.semesterId && entry.semesterId && candidate.semesterId !== entry.semesterId) {
+      continue;
+    }
 
     const eStart = parseTimeToMinutes(entry.startTime);
     const eEnd = parseTimeToMinutes(entry.endTime);
@@ -91,26 +127,37 @@ export function detectTimetableConflicts(
     const overlaps = cStart < eEnd && eStart < cEnd;
     if (!overlaps) continue;
 
-    if (entry.classroom.trim().toLowerCase() === normRoom) {
+    if (normRoom && entry.classroom.trim().toLowerCase() === normRoom) {
       conflicts.push({
         kind: 'room',
         withEntryId: entry.id,
         message: `Xona to‘qnashuvi: ${entry.classroom} (${entry.startTime}–${entry.endTime}, ${entry.subjectTitle})`,
       });
     }
-    if (candidate.teacherId && entry.teacherId === candidate.teacherId) {
+
+    const eTeachers = [entry.teacherId, entry.substituteTeacherId, ...(entry.assistantTeacherIds || [])].filter(
+      (id): id is string => Boolean(id)
+    );
+    const teacherOverlap = eTeachers.some((tId) => cTeachers.has(tId));
+    if (teacherOverlap) {
       conflicts.push({
         kind: 'teacher',
         withEntryId: entry.id,
-        message: `O‘qituvchi to‘qnashuvi: ${entry.teacherName} (${entry.startTime}–${entry.endTime}, ${entry.groupName || entry.groupId})`,
+        message: `O‘qituvchi/assistent to‘qnashuvi: ${entry.teacherName} (${entry.startTime}–${entry.endTime}, ${entry.groupName || entry.groupId})`,
       });
     }
+
+    // Group overlap accounts for subgroups: two DIFFERENT subgroups of the same group do NOT conflict
     if (candidate.groupId && entry.groupId === candidate.groupId) {
-      conflicts.push({
-        kind: 'group',
-        withEntryId: entry.id,
-        message: `Guruh to‘qnashuvi: ${entry.groupName || entry.groupId} (${entry.startTime}–${entry.endTime}, ${entry.subjectTitle})`,
-      });
+      const bothSubgrouped = Boolean(candidate.subgroupId) && Boolean(entry.subgroupId);
+      const differentSubgroups = bothSubgrouped && candidate.subgroupId !== entry.subgroupId;
+      if (!differentSubgroups) {
+        conflicts.push({
+          kind: 'group',
+          withEntryId: entry.id,
+          message: `Guruh to‘qnashuvi: ${entry.groupName || entry.groupId}${entry.subgroupName ? ` (${entry.subgroupName})` : ''} (${entry.startTime}–${entry.endTime}, ${entry.subjectTitle})`,
+        });
+      }
     }
   }
   return conflicts;

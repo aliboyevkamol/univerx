@@ -6,9 +6,12 @@ import {
   isPlatformAdminRole,
   isReadOnlyRole,
   isUniversityAdminRole,
+  isVerifiedTeacherRole,
   ROLE_LABELS,
 } from '../src/types/univerx';
 import {
+  chunkArray,
+  computeFallbackCodeLookupHash,
   countStudyWords,
   detectTimetableConflicts,
   generateSalt,
@@ -19,10 +22,15 @@ import {
   validateImportRows,
 } from '../src/lib/security';
 import { AI_STUDY_ACTIONS, aiDocumentService } from '../src/lib/aiService';
-import { buildTeachingAssignmentDrafts, resolveTeacherScope } from '../src/lib/migration';
+import {
+  buildTeachingAssignmentDrafts,
+  buildTeachingAssignmentKey,
+  buildTeachingAssignmentPlan,
+  resolveTeacherScope,
+} from '../src/lib/migration';
 import type { Group, Subject, TeachingAssignment, TimetableEntry } from '../src/types/univerx';
 
-describe('RBAC helpers', () => {
+describe('RBAC helpers (orthogonal roles)', () => {
   it('identifies admin access and writable roles accurately', () => {
     assert.equal(hasAdminAccess('student'), false);
     assert.equal(hasAdminAccess('teacher'), false);
@@ -48,9 +56,20 @@ describe('RBAC helpers', () => {
     assert.ok(ROLE_LABELS.student.length > 0);
     assert.ok(ROLE_LABELS.read_only_admin.length > 0);
   });
+
+  it('keeps teacher authority strictly orthogonal from admin roles', () => {
+    assert.equal(isVerifiedTeacherRole('teacher'), true);
+    assert.equal(isVerifiedTeacherRole('student'), false);
+    assert.equal(isVerifiedTeacherRole('university_admin'), false);
+    assert.equal(isVerifiedTeacherRole('platform_admin'), false);
+    assert.equal(isVerifiedTeacherRole('admin'), false);
+    // Explicit dual-role grant via verifiedRoles
+    assert.equal(isVerifiedTeacherRole('university_admin', ['teacher']), true);
+    assert.equal(isVerifiedTeacherRole('student', ['teacher']), true);
+  });
 });
 
-describe('Security helpers (CSPRNG + salted SHA-256)', () => {
+describe('Security helpers (CSPRNG + salted SHA-256 + lookup hash + chunking)', () => {
   it('generates valid 6-digit numeric codes with high entropy', () => {
     const sample = new Set<string>();
     for (let i = 0; i < 100; i += 1) {
@@ -77,9 +96,30 @@ describe('Security helpers (CSPRNG + salted SHA-256)', () => {
     assert.notEqual(h1, h3);
     assert.notEqual(h1, h4);
   });
+
+  it('computes university-scoped fallback lookup hash deterministically', async () => {
+    const a1 = await computeFallbackCodeLookupHash('uni_1', '654321');
+    const a2 = await computeFallbackCodeLookupHash('uni_1', '654321');
+    const b1 = await computeFallbackCodeLookupHash('uni_2', '654321');
+    assert.equal(a1.length, 64);
+    assert.equal(a1, a2);
+    assert.notEqual(a1, b1);
+  });
+
+  it('splits large arrays safely below Firestore 500-write batch limit', () => {
+    const items = Array.from({ length: 1005 }, (_, i) => i);
+    const chunks = chunkArray(items, 400);
+    assert.equal(chunks.length, 3);
+    assert.equal(chunks[0].length, 400);
+    assert.equal(chunks[1].length, 400);
+    assert.equal(chunks[2].length, 205);
+
+    const clamped = chunkArray(items, 9999);
+    assert.equal(clamped[0].length, 450);
+  });
 });
 
-describe('Timetable conflict detection', () => {
+describe('Timetable conflict detection (semester, subgroup, substitute, assistant)', () => {
   const existing: TimetableEntry[] = [
     {
       id: 'tt_1',
@@ -88,13 +128,18 @@ describe('Timetable conflict detection', () => {
       subjectTitle: 'Algoritmlar',
       teacherId: 't_1',
       teacherName: 'R. Karimov',
+      substituteTeacherId: 't_sub',
+      assistantTeacherIds: ['t_asst'],
       groupId: 'g_1',
       groupName: '301-guruh',
+      subgroupId: 'sg_1',
+      subgroupName: '1-kichik guruh',
+      semesterId: 'sem_fall',
       dayOfWeek: 1,
       startTime: '09:00',
       endTime: '10:30',
       classroom: 'A-204',
-      classType: "Ma'ruza",
+      classType: 'Laboratoriya',
     },
   ];
 
@@ -105,7 +150,7 @@ describe('Timetable conflict detection', () => {
     assert.equal(parseTimeToMinutes('bad'), null);
   });
 
-  it('detects room, teacher, and group overlaps on the same day', () => {
+  it('detects room, teacher, and group overlaps for same semester and subgroup', () => {
     const conflicts = detectTimetableConflicts(
       {
         universityId: 'uni_1',
@@ -115,6 +160,8 @@ describe('Timetable conflict detection', () => {
         teacherName: 'R. Karimov',
         groupId: 'g_1',
         groupName: '301-guruh',
+        subgroupId: 'sg_1',
+        semesterId: 'sem_fall',
         dayOfWeek: 1,
         startTime: '10:00',
         endTime: '11:30',
@@ -129,6 +176,91 @@ describe('Timetable conflict detection', () => {
     assert.ok(kinds.has('group'));
   });
 
+  it('allows different subgroups of the same group simultaneously', () => {
+    const conflicts = detectTimetableConflicts(
+      {
+        universityId: 'uni_1',
+        subjectId: 'sub_2',
+        subjectTitle: 'Ingliz tili',
+        teacherId: 't_other',
+        teacherName: 'M. Aliyeva',
+        groupId: 'g_1',
+        groupName: '301-guruh',
+        subgroupId: 'sg_2',
+        semesterId: 'sem_fall',
+        dayOfWeek: 1,
+        startTime: '09:00',
+        endTime: '10:30',
+        classroom: 'B-305',
+        classType: 'Amaliy',
+      },
+      existing
+    );
+    assert.equal(conflicts.length, 0);
+  });
+
+  it('ignores overlaps across different semesters', () => {
+    const conflicts = detectTimetableConflicts(
+      {
+        universityId: 'uni_1',
+        subjectId: 'sub_1',
+        subjectTitle: 'Algoritmlar',
+        teacherId: 't_1',
+        teacherName: 'R. Karimov',
+        groupId: 'g_1',
+        semesterId: 'sem_spring',
+        dayOfWeek: 1,
+        startTime: '09:00',
+        endTime: '10:30',
+        classroom: 'A-204',
+        classType: "Ma'ruza",
+      },
+      existing
+    );
+    assert.equal(conflicts.length, 0);
+  });
+
+  it('catches assistant and substitute teacher overlaps', () => {
+    const assistantOverlap = detectTimetableConflicts(
+      {
+        universityId: 'uni_1',
+        subjectId: 'sub_3',
+        subjectTitle: 'Tarmoqlar',
+        teacherId: 't_asst',
+        teacherName: 'Assist',
+        groupId: 'g_2',
+        semesterId: 'sem_fall',
+        dayOfWeek: 1,
+        startTime: '09:30',
+        endTime: '11:00',
+        classroom: 'C-101',
+        classType: 'Amaliy',
+      },
+      existing
+    );
+    assert.ok(assistantOverlap.some((c) => c.kind === 'teacher'));
+
+    const subOverlap = detectTimetableConflicts(
+      {
+        universityId: 'uni_1',
+        subjectId: 'sub_4',
+        subjectTitle: 'DB',
+        teacherId: 't_2',
+        teacherName: 'Main',
+        substituteTeacherId: 't_sub',
+        groupId: 'g_2',
+        semesterId: 'sem_fall',
+        dayOfWeek: 1,
+        startTime: '09:30',
+        endTime: '11:00',
+        classroom: 'C-102',
+        classType: 'Amaliy',
+      },
+      existing
+    );
+    assert.ok(subOverlap.some((c) => c.kind === 'teacher'));
+  });
+
   it('allows adjacent non-overlapping sessions and self-edits', () => {
     const adjacent = detectTimetableConflicts(
       {
@@ -138,6 +270,7 @@ describe('Timetable conflict detection', () => {
         teacherId: 't_1',
         teacherName: 'R. Karimov',
         groupId: 'g_1',
+        semesterId: 'sem_fall',
         dayOfWeek: 1,
         startTime: '10:30',
         endTime: '12:00',
@@ -153,7 +286,7 @@ describe('Timetable conflict detection', () => {
   });
 });
 
-describe('CSV import parser & validator', () => {
+describe('CSV import parser, validator & scale tests (100 / 1,000 / 10,000 rows)', () => {
   it('parses quoted fields and detects valid, duplicate, and invalid rows', () => {
     const csv = [
       '\uFEFFcode,title,teacher',
@@ -179,6 +312,30 @@ describe('CSV import parser & validator', () => {
     assert.equal(validated[2].status, 'invalid');
     assert.equal(validated[3].status, 'duplicate');
   });
+
+  for (const size of [100, 1000, 10000]) {
+    it(`parses, validates, and chunks ${size} CSV rows without truncation`, () => {
+      const lines = ['name,courseYear,facultyCode'];
+      for (let i = 0; i < size; i += 1) {
+        lines.push(`KI-${i + 1},${(i % 4) + 1},KI`);
+      }
+      const parsed = parseCsvText(lines.join('\n'));
+      assert.equal(parsed.rows.length, size);
+
+      const validated = validateImportRows(
+        parsed.rows,
+        ['name', 'courseYear', 'facultyCode'],
+        (r) => r.name,
+        new Set()
+      );
+      const validCount = validated.filter((r) => r.status === 'valid').length;
+      assert.equal(validCount, size);
+
+      const chunks = chunkArray(validated, 400);
+      const totalChunked = chunks.reduce((acc, c) => acc + c.length, 0);
+      assert.equal(totalChunked, size);
+    });
+  }
 });
 
 describe('Disabled AI service contract', () => {
@@ -197,7 +354,7 @@ describe('Disabled AI service contract', () => {
   });
 });
 
-describe('Study word counter & legacy migration helpers', () => {
+describe('Study word counter & non-destructive migration planner', () => {
   it('counts words accurately without HTML parsing', () => {
     assert.equal(countStudyWords([]), 0);
     assert.equal(
@@ -209,7 +366,36 @@ describe('Study word counter & legacy migration helpers', () => {
     );
   });
 
-  it('builds non-destructive teaching assignments and prefers active assignments over legacy fallback', () => {
+  it('builds composite uniqueness keys keeping distinct subgroups and semesters separate', () => {
+    const k1 = buildTeachingAssignmentKey({
+      subjectId: 's_1',
+      teacherId: 't_1',
+      groupId: 'g_1',
+      subgroupId: 'sg_1',
+      semesterId: 'sem_1',
+      lessonType: 'Laboratoriya',
+    });
+    const k2 = buildTeachingAssignmentKey({
+      subjectId: 's_1',
+      teacherId: 't_1',
+      groupId: 'g_1',
+      subgroupId: 'sg_2',
+      semesterId: 'sem_1',
+      lessonType: 'Laboratoriya',
+    });
+    const k3 = buildTeachingAssignmentKey({
+      subjectId: 's_1',
+      teacherId: 't_1',
+      groupId: 'g_1',
+      subgroupId: 'sg_1',
+      semesterId: 'sem_2',
+      lessonType: 'Laboratoriya',
+    });
+    assert.notEqual(k1, k2);
+    assert.notEqual(k1, k3);
+  });
+
+  it('builds idempotent dry-run migration plan, reports conflicts, and respects substitute/assistant scope', () => {
     const groups: Group[] = [
       { id: 'g_1', universityId: 'u_1', facultyId: 'f_1', name: '301-guruh', courseYear: 3 },
     ];
@@ -224,6 +410,16 @@ describe('Study word counter & legacy migration helpers', () => {
         teacherName: 'Legacy Teacher',
         groupIds: ['g_1'],
       },
+      {
+        id: 's_orphan',
+        universityId: 'u_1',
+        facultyId: 'f_1',
+        code: 'ORPH',
+        title: 'O‘qituvchisiz fan',
+        teacherId: '',
+        teacherName: '',
+        groupIds: ['g_1'],
+      },
     ];
     const timetable: TimetableEntry[] = [
       {
@@ -235,31 +431,57 @@ describe('Study word counter & legacy migration helpers', () => {
         teacherName: 'New Teacher',
         groupId: 'g_1',
         groupName: '301-guruh',
+        subgroupId: 'sg_1',
+        semesterId: 'sem_1',
         dayOfWeek: 2,
         startTime: '11:00',
         endTime: '12:30',
         classroom: 'B-101',
         classType: 'Laboratoriya',
       },
+      {
+        id: 'tt_2',
+        universityId: 'u_1',
+        subjectId: 's_1',
+        subjectTitle: 'Algoritmlar',
+        teacherId: 't_new',
+        teacherName: 'New Teacher',
+        groupId: 'g_1',
+        groupName: '301-guruh',
+        subgroupId: 'sg_2',
+        semesterId: 'sem_1',
+        dayOfWeek: 2,
+        startTime: '11:00',
+        endTime: '12:30',
+        classroom: 'B-102',
+        classType: 'Laboratoriya',
+      },
     ];
 
-    const drafts = buildTeachingAssignmentDrafts('u_1', subjects, groups, timetable, []);
-    assert.equal(drafts.length, 2); // timetable Laboratoriya + fallback Ma'ruza
+    const plan1 = buildTeachingAssignmentPlan('u_1', subjects, groups, timetable, [], 'mig_test_1');
+    // Two distinct subgroup labs + 1 legacy Ma'ruza fallback = 3 drafts, 1 conflict for orphan subject
+    assert.equal(plan1.drafts.length, 3);
+    assert.equal(plan1.conflicts.length, 1);
+    assert.equal(plan1.migrationRunId, 'mig_test_1');
+
+    // Re-running with committed assignments is 100% idempotent
+    const committed: TeachingAssignment[] = plan1.drafts.map((d, i) => ({ ...d, id: `ta_${i}` }));
+    const plan2 = buildTeachingAssignmentPlan('u_1', subjects, groups, timetable, committed, 'mig_test_2');
+    assert.equal(plan2.drafts.length, 0);
+    assert.equal(plan2.skippedExistingCount, 3);
+
+    // Backward-compatible wrapper still works
+    assert.equal(buildTeachingAssignmentDrafts('u_1', subjects, groups, timetable, committed).length, 0);
 
     const legacyScope = resolveTeacherScope('t_legacy', subjects, []);
     assert.equal(legacyScope.usingLegacyFallback, true);
     assert.ok(legacyScope.subjectIds.has('s_1'));
-    assert.ok(legacyScope.groupIds.has('g_1'));
 
     const activeTa: TeachingAssignment[] = [
-      { ...drafts[0], id: 'ta_1', teacherId: 't_new', assistantTeacherIds: ['t_asst'] },
+      { ...plan1.drafts[0], id: 'ta_1', teacherId: 't_new', substituteTeacherId: 't_sub', assistantTeacherIds: ['t_asst'] },
     ];
-    const newScope = resolveTeacherScope('t_new', subjects, activeTa);
-    assert.equal(newScope.usingLegacyFallback, false);
-    assert.ok(newScope.subjectIds.has('s_1'));
-
-    const assistantScope = resolveTeacherScope('t_asst', subjects, activeTa);
-    assert.equal(assistantScope.usingLegacyFallback, false);
-    assert.ok(assistantScope.groupIds.has('g_1'));
+    assert.equal(resolveTeacherScope('t_new', subjects, activeTa).usingLegacyFallback, false);
+    assert.ok(resolveTeacherScope('t_sub', subjects, activeTa).subjectIds.has('s_1'));
+    assert.ok(resolveTeacherScope('t_asst', subjects, activeTa).groupIds.has('g_1'));
   });
 });

@@ -28,7 +28,7 @@ const ASSIGNABLE_ROLES: UserRole[] = [
 export function AdminUsers() {
   const { profile, canAdminWrite, groups, directoryUsers, refreshData, showToast } = useApp();
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | 'student' | 'teacher' | 'admins'>('all');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'pending' | 'student' | 'teacher' | 'admins'>('all');
 
   const isPlatform = isPlatformAdminRole(profile?.role) || profile?.role === 'admin';
 
@@ -72,6 +72,45 @@ export function AdminUsers() {
     }
   };
 
+  const handleApprovePending = async (target: UserProfile) => {
+    if (!profile || !canAdminWrite) return;
+    try {
+      await updateDoc(doc(db, 'users', target.uid), {
+        status: 'active',
+        updatedAt: new Date().toISOString(),
+      });
+      await writeAuditLog(profile, 'user.approved', 'user', `${target.displayName} tasdiqlandi (pending -> active)`, target.uid);
+      showToast('Foydalanuvchi tasdiqlandi');
+      await refreshData();
+    } catch (err) {
+      showToast(getFriendlyError(err), 'error');
+    }
+  };
+
+  const handleToggleVerifiedTeacher = async (target: UserProfile) => {
+    if (!profile || !canAdminWrite || target.role === 'teacher') return;
+    const current = Array.isArray(target.verifiedRoles) ? target.verifiedRoles : [];
+    const hasTeacher = current.includes('teacher');
+    const next = hasTeacher ? current.filter((r) => r !== 'teacher') : [...current, 'teacher'];
+    try {
+      await updateDoc(doc(db, 'users', target.uid), {
+        verifiedRoles: next,
+        updatedAt: new Date().toISOString(),
+      });
+      await writeAuditLog(
+        profile,
+        'user.verified_roles_changed',
+        'user',
+        `${target.displayName} o‘qituvchi vakolati: ${hasTeacher ? 'olib tashlandi' : 'berildi'}`,
+        target.uid
+      );
+      showToast(hasTeacher ? 'O‘qituvchi vakolati olib tashlandi' : 'O‘qituvchi vakolati biriktirildi');
+      await refreshData();
+    } catch (err) {
+      showToast(getFriendlyError(err), 'error');
+    }
+  };
+
   const handleStatusToggle = async (target: UserProfile) => {
     if (!profile || !canAdminWrite) return;
     if (target.uid === profile.uid) {
@@ -95,10 +134,14 @@ export function AdminUsers() {
     return 'Kutilmoqda';
   };
 
+  const pendingCount = directoryUsers.filter((u) => u.status === 'pending' || u.status === 'registered').length;
+
   const filtered = directoryUsers
     .filter((u) => {
       if (roleFilter === 'all') return true;
+      if (roleFilter === 'pending') return u.status === 'pending' || u.status === 'registered';
       if (roleFilter === 'admins') return hasAdminAccess(u.role);
+      if (roleFilter === 'teacher') return u.role === 'teacher' || (u.verifiedRoles || []).includes('teacher');
       return u.role === roleFilter;
     })
     .filter((u) => {
@@ -135,6 +178,7 @@ export function AdminUsers() {
         <div className="flex items-center gap-1 p-1 rounded-xl bg-[#F1F5F9] dark:bg-slate-800/80 overflow-x-auto max-w-full no-scrollbar">
           {([
             { id: 'all', label: 'Barchasi' },
+            { id: 'pending', label: `Kutilmoqda (${pendingCount})` },
             { id: 'student', label: 'Talabalar' },
             { id: 'teacher', label: 'O‘qituvchilar' },
             { id: 'admins', label: 'Adminlar' },
@@ -230,7 +274,25 @@ export function AdminUsers() {
                       {u.role === 'admin' && <option value="admin">{ROLE_LABELS.admin}</option>}
                     </select>
                   </td>
-                  <td className="py-3.5 px-5 text-right">
+                  <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-2">
+                    {canAdminWrite && (u.status === 'pending' || u.status === 'registered') && (
+                      <button
+                        type="button"
+                        onClick={() => handleApprovePending(u)}
+                        className="text-xs font-semibold text-[#22C55E] hover:underline cursor-pointer min-h-[36px] px-2"
+                      >
+                        Tasdiqlash
+                      </button>
+                    )}
+                    {canAdminWrite && hasAdminAccess(u.role) && u.role !== 'read_only_admin' && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVerifiedTeacher(u)}
+                        className="text-xs font-semibold text-[#6366F1] hover:underline cursor-pointer min-h-[36px] px-2"
+                      >
+                        {(u.verifiedRoles || []).includes('teacher') ? 'O‘qituvchilikdan olish' : '+ O‘qituvchi'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={!canAdminWrite || u.uid === profile?.uid}

@@ -150,7 +150,7 @@ function UniverXShell() {
   }
 
   // Stitch 16._tasdiqlash_kutilmoqda: Account awaiting admin approval
-  if (profile.status === 'pending' && !isActualAdmin) {
+  if ((profile.status === 'pending' || profile.status === 'registered') && !isActualAdmin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0F172A] p-6">
         <div className="max-w-md w-full rounded-[22px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] p-8 text-center space-y-5 shadow-[0_14px_38px_-14px_rgba(15,23,42,0.12)]">

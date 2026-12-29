@@ -11,7 +11,7 @@ import { useApp } from './AppContext';
  * the teacher role from frontend code.
  */
 export function TeacherVerifyCodeView({ onClose }: { onClose?: () => void }) {
-  const { firebaseUser, refreshData, showToast } = useApp();
+  const { firebaseUser, profile, refreshData, showToast } = useApp();
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +47,10 @@ export function TeacherVerifyCodeView({ onClose }: { onClose?: () => void }) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify({ code: cleaned }),
+        body: JSON.stringify({
+          code: cleaned,
+          ...(profile?.universityId ? { universityId: profile.universityId } : {}),
+        }),
       });
       const payload = (await res.json().catch(() => ({}))) as {
         verified?: boolean;

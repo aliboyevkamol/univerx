@@ -13,6 +13,7 @@ import { Check, Copy, KeyRound, Plus, ShieldCheck, XCircle } from 'lucide-react'
 import { db, getFriendlyError } from '../../lib/firebase';
 import { writeAuditLog } from '../../lib/dataService';
 import {
+  computeFallbackCodeLookupHash,
   generateSalt,
   generateSecureSixDigitCode,
   hashTeacherCode,
@@ -34,7 +35,7 @@ import { EmptyState, Modal } from '../ui/Primitives';
  * - Verification/consumption happens ONLY in the standalone Cloud Function (`functions/src/index.ts`).
  */
 export function AdminTeacherCodes() {
-  const { profile, faculties, departments, showToast } = useApp();
+  const { profile, firebaseUser, faculties, departments, showToast } = useApp();
   const canWrite = canWriteAdmin(profile?.role);
 
   const [invitations, setInvitations] = useState<TeacherInvitation[]>([]);
@@ -45,6 +46,8 @@ export function AdminTeacherCodes() {
   const [facultyId, setFacultyId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
   const [departmentLabel, setDepartmentLabel] = useState('');
+  const [invitedEmail, setInvitedEmail] = useState('');
+  const [unassignedApproved, setUnassignedApproved] = useState(false);
   const [note, setNote] = useState('');
   const [ttlHours, setTtlHours] = useState(72);
   const [submitting, setSubmitting] = useState(false);
@@ -83,18 +86,19 @@ export function AdminTeacherCodes() {
     loadInvitations();
   }, [profile?.universityId]);
 
+  const createEndpoint = (import.meta.env.VITE_TEACHER_INVITE_CREATE_ENDPOINT || '').trim();
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile || !canWrite) return;
+    const cleanEmail = invitedEmail.trim().toLowerCase();
+    if (!cleanEmail && !unassignedApproved) {
+      showToast('O‘qituvchi email manzilini kiriting yoki biriktirilmagan taklif siyosatini tasdiqlang.', 'error');
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const plaintext = generateSecureSixDigitCode();
-      const salt = generateSalt(16);
-      const codeHash = await hashTeacherCode(plaintext, salt);
-      const now = Date.now();
-      const createdAt = new Date(now).toISOString();
-      const expiresAt = new Date(now + Math.max(1, ttlHours) * 3600 * 1000).toISOString();
-
       const selectedDept = departments.find((d) => d.id === departmentId);
       const selectedFac = faculties.find((f) => f.id === facultyId);
       const label =
@@ -103,13 +107,72 @@ export function AdminTeacherCodes() {
         selectedFac?.name ||
         'Umumiy kafedra';
 
+      // Preferred path: Server Cloud Function creates keyed HMAC lookup hash and returns code once
+      if (createEndpoint && firebaseUser) {
+        const idToken = await firebaseUser.getIdToken(true);
+        const res = await fetch(createEndpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            universityId: profile.universityId,
+            facultyId: facultyId || selectedDept?.facultyId || '',
+            departmentId: departmentId || '',
+            departmentLabel: label.slice(0, 120),
+            invitedEmail: cleanEmail,
+            unassignedApproved,
+            note: note.trim().slice(0, 180),
+            ttlHours: Math.max(1, ttlHours),
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          id?: string;
+          code?: string;
+          expiresAt?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.code) {
+          showToast(data.error || 'Serverda taklif kodi yaratib bo‘lmadi.', 'error');
+          return;
+        }
+        await loadInvitations();
+        setOneTimeCode({
+          code: data.code,
+          departmentLabel: label,
+          expiresAt: data.expiresAt || new Date(Date.now() + ttlHours * 3600000).toISOString(),
+        });
+        setCopied(false);
+        setModalOpen(false);
+        setNote('');
+        setInvitedEmail('');
+        setUnassignedApproved(false);
+        showToast('Kod serverda HMAC bilan yaratildi');
+        return;
+      }
+
+      // Fallback when Cloud Function create endpoint is not yet deployed:
+      // Still NEVER stores plaintext codes or server secrets in client/Firestore.
+      const plaintext = generateSecureSixDigitCode();
+      const salt = generateSalt(16);
+      const codeHash = await hashTeacherCode(plaintext, salt);
+      const codeLookupHash = await computeFallbackCodeLookupHash(profile.universityId, plaintext);
+      const now = Date.now();
+      const createdAt = new Date(now).toISOString();
+      const expiresAt = new Date(now + Math.max(1, ttlHours) * 3600 * 1000).toISOString();
+
       const id = `ti_${now}_${salt.slice(0, 6)}`;
       const record: Omit<TeacherInvitation, 'id'> = {
         universityId: profile.universityId,
         facultyId: facultyId || selectedDept?.facultyId || '',
         departmentId: departmentId || '',
         departmentLabel: label.slice(0, 120),
+        invitedEmail: cleanEmail,
+        unassignedApproved,
         note: note.trim().slice(0, 180),
+        codeLookupHash,
         codeHash,
         salt,
         status: 'active',
@@ -126,7 +189,7 @@ export function AdminTeacherCodes() {
         profile,
         'teacher_invitation.created',
         'teacherInvitation',
-        `Created hashed 6-digit invitation for ${label} (expires ${expiresAt.slice(0, 10)})`,
+        `Created hashed 6-digit invitation for ${label}${cleanEmail ? ' (email-bound)' : ' (unassigned-approved)'}`,
         id
       ).catch(() => {});
 
@@ -135,6 +198,8 @@ export function AdminTeacherCodes() {
       setCopied(false);
       setModalOpen(false);
       setNote('');
+      setInvitedEmail('');
+      setUnassignedApproved(false);
       showToast('Bir martalik kod yaratildi va xeshlangan holda saqlandi');
     } catch (err) {
       showToast(getFriendlyError(err), 'error');
@@ -146,8 +211,10 @@ export function AdminTeacherCodes() {
   const handleRevoke = async (inv: TeacherInvitation) => {
     if (!profile || !canWrite) return;
     try {
+      const revokedAt = new Date().toISOString();
       await updateDoc(doc(db, 'teacherInvitations', inv.id), {
         status: 'revoked',
+        revokedAt,
       });
       await writeAuditLog(
         profile,
@@ -157,7 +224,7 @@ export function AdminTeacherCodes() {
         inv.id
       ).catch(() => {});
       setInvitations((prev) =>
-        prev.map((item) => (item.id === inv.id ? { ...item, status: 'revoked' } : item))
+        prev.map((item) => (item.id === inv.id ? { ...item, status: 'revoked', revokedAt } : item))
       );
       showToast('Taklif kodi bekor qilindi', 'info');
     } catch (err) {
@@ -286,6 +353,16 @@ export function AdminTeacherCodes() {
                     <p className="text-sm font-semibold text-[#0F172A] dark:text-white mt-1 truncate">
                       {inv.departmentLabel}
                     </p>
+                    {inv.invitedEmail && (
+                      <p className="text-xs text-[#6366F1] dark:text-indigo-300 mt-0.5 truncate">
+                        Biriktirilgan: {inv.invitedEmail}
+                      </p>
+                    )}
+                    {!inv.invitedEmail && inv.unassignedApproved && (
+                      <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">
+                        Biriktirilmagan (tasdiqlangan siyosat)
+                      </p>
+                    )}
                     {inv.note && (
                       <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5 truncate">
                         {inv.note}
@@ -417,6 +494,34 @@ export function AdminTeacherCodes() {
                 className="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
               />
             </div>
+          </div>
+
+          <div className="space-y-2.5 pt-1">
+            <div>
+              <label className="block text-xs font-medium text-[#64748B] dark:text-slate-300 mb-1.5">
+                O‘qituvchi email manzili (shaxsni bog‘lash — tavsiya etiladi)
+              </label>
+              <input
+                type="email"
+                value={invitedEmail}
+                onChange={(e) => setInvitedEmail(e.target.value)}
+                placeholder="oqtuvchi@universitet.uz"
+                className="w-full h-11 px-3.5 rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] bg-[#FFFFFF] dark:bg-[#0F172A] text-sm"
+              />
+            </div>
+            {!invitedEmail.trim() && (
+              <label className="flex items-start gap-2 text-xs text-[#64748B] dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={unassignedApproved}
+                  onChange={(e) => setUnassignedApproved(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#6366F1]"
+                />
+                <span>
+                  Email ko‘rsatilmagan: ushbu bir martalik kod istalgan tasdiqlangan hisob tomonidan ishlatilishini admin sifatida tasdiqlayman.
+                </span>
+              </label>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

@@ -5,7 +5,13 @@ import { db, getFriendlyError } from '../../lib/firebase';
 import { writeAuditLog } from '../../lib/dataService';
 import { detectTimetableConflicts } from '../../lib/security';
 import { useApp } from '../AppContext';
-import { ClassType, DAY_NAMES, DAY_SHORT, TimetableEntry } from '../../types/univerx';
+import {
+  ClassType,
+  DAY_NAMES,
+  DAY_SHORT,
+  isVerifiedTeacherRole,
+  TimetableEntry,
+} from '../../types/univerx';
 import {
   ConfirmationDialog,
   EmptyState,
@@ -16,7 +22,19 @@ import {
 } from '../ui/Primitives';
 
 export function AdminTimetable() {
-  const { profile, canAdminWrite, subjects, groups, timetable, refreshData, showToast } = useApp();
+  const {
+    profile,
+    canAdminWrite,
+    subjects,
+    groups,
+    subgroups,
+    semesters,
+    directoryUsers,
+    timetable,
+    refreshData,
+    showToast,
+  } = useApp();
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<TimetableEntry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TimetableEntry | null>(null);
@@ -27,20 +45,50 @@ export function AdminTimetable() {
 
   const [subjectId, setSubjectId] = useState('');
   const [groupId, setGroupId] = useState('');
+  const [subgroupId, setSubgroupId] = useState('');
+  const [semesterId, setSemesterId] = useState('');
+  const [substituteTeacherId, setSubstituteTeacherId] = useState('');
+  const [assistantTeacherIds, setAssistantTeacherIds] = useState<string[]>([]);
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [startTime, setStartTime] = useState('08:30');
   const [endTime, setEndTime] = useState('09:50');
   const [classroom, setClassroom] = useState('A-bino, 204');
   const [classType, setClassType] = useState<ClassType>("Ma'ruza");
   const [published, setPublished] = useState(true);
+  const [isOneTimeChange, setIsOneTimeChange] = useState(false);
+  const [effectiveDate, setEffectiveDate] = useState('');
   const [changeNote, setChangeNote] = useState('');
 
-  // Live conflict detection inside the create/edit modal
+  const verifiedTeachers = useMemo(
+    () =>
+      directoryUsers.filter(
+        (u) => u.status === 'active' && isVerifiedTeacherRole(u.role, u.verifiedRoles)
+      ),
+    [directoryUsers]
+  );
+
+  const teacherNameMap = useMemo(
+    () => new Map(verifiedTeachers.map((t) => [t.uid, t.displayName])),
+    [verifiedTeachers]
+  );
+  const semesterNameMap = useMemo(
+    () => new Map(semesters.map((s) => [s.id, s.name])),
+    [semesters]
+  );
+  const subgroupNameMap = useMemo(
+    () => new Map(subgroups.map((sg) => [sg.id, sg.name])),
+    [subgroups]
+  );
+
+  const selectedSubject = subjects.find((s) => s.id === subjectId);
+
+  // Live conflict detection with semester isolation, subgroup separation, substitute & assistant overlap
   const liveConflicts = useMemo(() => {
     if (!modalOpen || !profile) return [];
     const sub = subjects.find((s) => s.id === subjectId);
     const grp = groups.find((g) => g.id === groupId);
     if (!sub || !grp) return [];
+    const sg = subgroups.find((x) => x.id === subgroupId);
     return detectTimetableConflicts(
       {
         id: editing?.id,
@@ -49,8 +97,13 @@ export function AdminTimetable() {
         subjectTitle: sub.title,
         teacherId: sub.teacherId,
         teacherName: sub.teacherName,
+        substituteTeacherId: substituteTeacherId || undefined,
+        assistantTeacherIds,
         groupId: grp.id,
         groupName: grp.name,
+        subgroupId: sg?.id || undefined,
+        subgroupName: sg?.name || undefined,
+        semesterId: semesterId || undefined,
         dayOfWeek: Number(dayOfWeek),
         startTime,
         endTime,
@@ -59,7 +112,26 @@ export function AdminTimetable() {
       },
       timetable
     );
-  }, [modalOpen, profile, subjects, groups, subjectId, groupId, dayOfWeek, startTime, endTime, classroom, classType, editing, timetable]);
+  }, [
+    modalOpen,
+    profile,
+    subjects,
+    groups,
+    subgroups,
+    subjectId,
+    groupId,
+    subgroupId,
+    semesterId,
+    substituteTeacherId,
+    assistantTeacherIds,
+    dayOfWeek,
+    startTime,
+    endTime,
+    classroom,
+    classType,
+    editing,
+    timetable,
+  ]);
 
   // Global conflict count across existing timetable
   const totalConflicts = useMemo(() => {
@@ -78,12 +150,18 @@ export function AdminTimetable() {
     setEditing(null);
     setSubjectId(subjects[0]?.id || '');
     setGroupId(groups[0]?.id || '');
+    setSubgroupId('');
+    setSemesterId(semesters.find((s) => s.isCurrent)?.id || '');
+    setSubstituteTeacherId('');
+    setAssistantTeacherIds([]);
     setDayOfWeek(dayFilter || 1);
     setStartTime('08:30');
     setEndTime('09:50');
     setClassroom('A-bino, 204');
     setClassType("Ma'ruza");
     setPublished(true);
+    setIsOneTimeChange(false);
+    setEffectiveDate('');
     setChangeNote('');
     setModalOpen(true);
   };
@@ -92,14 +170,26 @@ export function AdminTimetable() {
     setEditing(entry);
     setSubjectId(entry.subjectId);
     setGroupId(entry.groupId);
+    setSubgroupId(entry.subgroupId || '');
+    setSemesterId(entry.semesterId || '');
+    setSubstituteTeacherId(entry.substituteTeacherId || '');
+    setAssistantTeacherIds(entry.assistantTeacherIds || []);
     setDayOfWeek(entry.dayOfWeek);
     setStartTime(entry.startTime);
     setEndTime(entry.endTime);
     setClassroom(entry.classroom);
     setClassType(entry.classType);
     setPublished(entry.published !== false);
+    setIsOneTimeChange(Boolean(entry.isOneTimeChange));
+    setEffectiveDate(entry.effectiveDate || '');
     setChangeNote(entry.changeNote || '');
     setModalOpen(true);
+  };
+
+  const toggleAssistant = (uid: string) => {
+    setAssistantTeacherIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -116,53 +206,75 @@ export function AdminTimetable() {
       return;
     }
     if (liveConflicts.length > 0) {
-      showToast('Jadval to‘qnashuvi mavjud! Iltimos, vaqt, xona yoki guruhni o‘zgartiring.', 'error');
+      showToast('Jadval to‘qnashuvi mavjud! Iltimos, vaqt, xona, kichik guruh yoki o‘qituvchini o‘zgartiring.', 'error');
       return;
     }
+
+    const sg = subgroups.find((x) => x.id === subgroupId);
+    const cleanAssistants = assistantTeacherIds.filter((uid) => uid !== sub.teacherId);
+    const cleanSubstitute = substituteTeacherId && substituteTeacherId !== sub.teacherId ? substituteTeacherId : '';
+
+    const commonPayload = {
+      universityId: profile.universityId,
+      subjectId: sub.id,
+      subjectTitle: sub.title,
+      teacherId: sub.teacherId,
+      teacherName: sub.teacherName,
+      substituteTeacherId: cleanSubstitute,
+      assistantTeacherIds: cleanAssistants,
+      groupId: grp.id,
+      groupName: grp.name,
+      subgroupId: sg?.id || '',
+      subgroupName: sg?.name || '',
+      semesterId: semesterId || '',
+      dayOfWeek: Number(dayOfWeek),
+      startTime,
+      endTime,
+      classroom: classroom.trim(),
+      classType,
+      published,
+      isOneTimeChange,
+      effectiveDate: isOneTimeChange ? effectiveDate : '',
+    };
 
     try {
       if (editing) {
         const roomChanged = editing.classroom !== classroom.trim();
         await updateDoc(doc(db, 'timetableEntries', editing.id), {
-          universityId: profile.universityId,
-          subjectId: sub.id,
-          subjectTitle: sub.title,
-          teacherId: sub.teacherId,
-          teacherName: sub.teacherName,
-          groupId: grp.id,
-          groupName: grp.name,
-          dayOfWeek: Number(dayOfWeek),
-          startTime,
-          endTime,
-          classroom: classroom.trim(),
-          classType,
-          published,
-          hasChange: roomChanged || !!changeNote.trim(),
+          ...commonPayload,
+          hasChange: roomChanged || isOneTimeChange || !!changeNote.trim(),
           originalClassroom: roomChanged ? editing.classroom : editing.originalClassroom || '',
           originalTime: `${editing.startTime} – ${editing.endTime}`,
-          changeNote: changeNote.trim() || (roomChanged ? 'Auditoriya ma’muriyat tomonidan yangilandi' : ''),
+          changeNote:
+            changeNote.trim() ||
+            (roomChanged
+              ? 'Auditoriya ma’muriyat tomonidan yangilandi'
+              : isOneTimeChange
+              ? 'Bir martalik o‘zgarish'
+              : ''),
         });
-        await writeAuditLog(profile, 'timetable.updated', 'timetable', `${sub.title} (${grp.name}) yangilandi -> ${classroom.trim()}`, editing.id);
+        await writeAuditLog(
+          profile,
+          'timetable.updated',
+          'timetable',
+          `${sub.title} (${grp.name}${sg ? ` / ${sg.name}` : ''}) yangilandi -> ${classroom.trim()}`,
+          editing.id
+        );
         showToast('Dars jadvali o‘zgarish tarixi bilan yangilandi');
       } else {
         const id = `tt_${Date.now()}`;
         await setDoc(doc(db, 'timetableEntries', id), {
-          universityId: profile.universityId,
-          subjectId: sub.id,
-          subjectTitle: sub.title,
-          teacherId: sub.teacherId,
-          teacherName: sub.teacherName,
-          groupId: grp.id,
-          groupName: grp.name,
-          dayOfWeek: Number(dayOfWeek),
-          startTime,
-          endTime,
-          classroom: classroom.trim(),
-          classType,
-          published,
-          hasChange: false,
+          ...commonPayload,
+          hasChange: isOneTimeChange,
+          changeNote: isOneTimeChange ? changeNote.trim() || 'Bir martalik dars' : '',
         });
-        await writeAuditLog(profile, 'timetable.created', 'timetable', `${grp.name} uchun ${sub.title} qo‘shildi`, id);
+        await writeAuditLog(
+          profile,
+          'timetable.created',
+          'timetable',
+          `${grp.name}${sg ? ` (${sg.name})` : ''} uchun ${sub.title} qo‘shildi`,
+          id
+        );
         showToast('Dars jadvalga qo‘shildi');
       }
       setModalOpen(false);
@@ -196,6 +308,7 @@ export function AdminTimetable() {
       return (
         t.subjectTitle.toLowerCase().includes(q) ||
         (t.groupName || '').toLowerCase().includes(q) ||
+        (t.subgroupName || '').toLowerCase().includes(q) ||
         t.teacherName.toLowerCase().includes(q) ||
         t.classroom.toLowerCase().includes(q)
       );
@@ -207,7 +320,7 @@ export function AdminTimetable() {
     <div className="space-y-6 animate-ux-enter">
       <PageHeader
         title="Dars jadvalini boshqarish"
-        subtitle="Avtomatik xona, o‘qituvchi va guruh to‘qnashuvi tekshiruvi bilan jadvalni rejalashtiring."
+        subtitle="Semestr, kichik guruh, o‘rinbosar va assistentlarni hisobga oluvchi avtomatik to‘qnashuv tekshiruvi."
         action={
           canAdminWrite ? (
             <button
@@ -226,7 +339,7 @@ export function AdminTimetable() {
         <div className="rounded-[14px] bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 p-4 flex items-start gap-2.5 text-xs text-[#B45309] dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
-            Mavjud jadvalda <strong>{totalConflicts}</strong> ta to‘qnashuv (bir vaqtda bir xil xona, o‘qituvchi yoki guruh) aniqlandi. Tahrirlash orqali tuzating.
+            Mavjud jadvalda <strong>{totalConflicts}</strong> ta to‘qnashuv (xona, o‘qituvchi/assistent yoki guruh) aniqlandi. Tahrirlash orqali tuzating.
           </span>
         </div>
       )}
@@ -287,16 +400,27 @@ export function AdminTimetable() {
         <div className="rounded-[16px] bg-[#FFFFFF] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] divide-y divide-[#E2E8F0] dark:divide-[#334155] overflow-hidden">
           {filtered.map((t) => {
             const entryConflicts = detectTimetableConflicts(t, timetable);
+            const sgLabel = t.subgroupName || (t.subgroupId ? subgroupNameMap.get(t.subgroupId) : '');
+            const semLabel = t.semesterId ? semesterNameMap.get(t.semesterId) : '';
+            const subTeacher = t.substituteTeacherId ? teacherNameMap.get(t.substituteTeacherId) || t.substituteTeacherId : '';
+            const assistantNames = (t.assistantTeacherIds || []).map((id) => teacherNameMap.get(id) || id);
             return (
               <div key={t.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0">
                   <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
                     <span className="font-semibold text-[#6366F1] dark:text-[#818CF8]">{DAY_NAMES[t.dayOfWeek]}</span> ·{' '}
-                    <span className="font-mono-num tabular-nums">{t.startTime}–{t.endTime}</span> · {t.groupName} · {t.classType}
+                    <span className="font-mono-num tabular-nums">{t.startTime}–{t.endTime}</span> · {t.groupName}
+                    {sgLabel ? ` (${sgLabel})` : ''} · {t.classType}
+                    {semLabel ? ` · ${semLabel}` : ''}
+                    {t.isOneTimeChange ? ` · Bir martalik${t.effectiveDate ? ` (${t.effectiveDate})` : ''}` : ''}
                     {t.published === false ? ' · Qoralama' : ''}
                   </p>
                   <p className="font-semibold text-sm text-[#0F172A] dark:text-white truncate">{t.subjectTitle}</p>
-                  <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">{t.classroom} · {t.teacherName}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#CBD5E1]">
+                    {t.classroom} · {t.teacherName}
+                    {subTeacher ? ` · O‘rinbosar: ${subTeacher}` : ''}
+                    {assistantNames.length > 0 ? ` · Assistent: ${assistantNames.join(', ')}` : ''}
+                  </p>
                   {t.hasChange && (
                     <p className="text-xs text-[#B45309] dark:text-[#FBBF24]">
                       O‘zgartirilgan: {t.originalClassroom} · {t.changeNote}
@@ -347,7 +471,7 @@ export function AdminTimetable() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Fan</label>
               <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)} className={inputClass}>
@@ -358,13 +482,44 @@ export function AdminTimetable() {
             </div>
             <div>
               <label className={labelClass}>Guruh</label>
-              <select value={groupId} onChange={(e) => setGroupId(e.target.value)} className={inputClass}>
+              <select
+                value={groupId}
+                onChange={(e) => {
+                  setGroupId(e.target.value);
+                  setSubgroupId('');
+                }}
+                className={inputClass}
+              >
                 {groups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
               </select>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Kichik guruh (ixtiyoriy)</label>
+              <select value={subgroupId} onChange={(e) => setSubgroupId(e.target.value)} className={inputClass}>
+                <option value="">To‘liq guruh</option>
+                {subgroups
+                  .filter((sg) => !groupId || sg.groupId === groupId)
+                  .map((sg) => (
+                    <option key={sg.id} value={sg.id}>{sg.name}</option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className={labelClass}>Semestr (ixtiyoriy)</label>
+              <select value={semesterId} onChange={(e) => setSemesterId(e.target.value)} className={inputClass}>
+                <option value="">Umumiy</option>
+                {semesters.map((sem) => (
+                  <option key={sem.id} value={sem.id}>{sem.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className={labelClass}>Kun</label>
@@ -383,7 +538,8 @@ export function AdminTimetable() {
               <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={inputClass} />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Auditoriya</label>
               <input required value={classroom} onChange={(e) => setClassroom(e.target.value)} className={inputClass} />
@@ -399,17 +555,74 @@ export function AdminTimetable() {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={published}
-              onChange={(e) => setPublished(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-[#6366F1]"
-            />
-            Talabalar va o‘qituvchilar uchun e’lon qilingan
-          </label>
+          {verifiedTeachers.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={labelClass}>O‘rinbosar o‘qituvchi (ixtiyoriy)</label>
+                <select value={substituteTeacherId} onChange={(e) => setSubstituteTeacherId(e.target.value)} className={inputClass}>
+                  <option value="">Yo‘q</option>
+                  {verifiedTeachers
+                    .filter((t) => t.uid !== selectedSubject?.teacherId)
+                    .map((t) => (
+                      <option key={t.uid} value={t.uid}>{t.displayName}</option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className={labelClass}>Assistentlar (ixtiyoriy)</label>
+                <div className="max-h-24 overflow-y-auto rounded-[12px] border border-[#E2E8F0] dark:border-[#334155] p-2 space-y-1">
+                  {verifiedTeachers
+                    .filter((t) => t.uid !== selectedSubject?.teacherId)
+                    .map((t) => (
+                      <label key={t.uid} className="flex items-center gap-2 text-xs text-[#0F172A] dark:text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={assistantTeacherIds.includes(t.uid)}
+                          onChange={() => toggleAssistant(t.uid)}
+                          className="w-4 h-4 rounded border-slate-300 text-[#6366F1]"
+                        />
+                        <span className="truncate">{t.displayName}</span>
+                      </label>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
 
-          {editing && (
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={published}
+                onChange={(e) => setPublished(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-[#6366F1]"
+              />
+              Talabalar va o‘qituvchilar uchun e’lon qilingan
+            </label>
+            <label className="flex items-center gap-2 text-xs text-[#475569] dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isOneTimeChange}
+                onChange={(e) => setIsOneTimeChange(e.target.checked)}
+                className="w-4 h-4 rounded border-slate-300 text-[#6366F1]"
+              />
+              Bir martalik jadval o‘zgarishi (doimiy jadvalni almashtirmaydi)
+            </label>
+          </div>
+
+          {isOneTimeChange && (
+            <div>
+              <label className={labelClass}>Amal qilish sanasi</label>
+              <input
+                type="date"
+                value={effectiveDate}
+                onChange={(e) => setEffectiveDate(e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          )}
+
+          {(editing || isOneTimeChange) && (
             <div>
               <label className={labelClass}>O‘zgarish sababi (talabalarga ko‘rinadi)</label>
               <input
@@ -420,6 +633,7 @@ export function AdminTimetable() {
               />
             </div>
           )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"

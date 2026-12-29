@@ -77,7 +77,8 @@
         "uid": { "type": "string", "maxLength": 128 },
         "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
         "role": { "type": "string", "enum": ["student", "teacher", "university_owner", "university_admin", "faculty_admin", "department_admin", "read_only_admin", "platform_admin", "admin"] },
-        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "verifiedRoles": { "type": "array" },
+        "status": { "type": "string", "enum": ["registered", "pending", "verified", "active", "suspended"] },
         "universityId": { "type": "string", "maxLength": 80 },
         "facultyId": { "type": "string", "maxLength": 80 },
         "departmentId": { "type": "string", "maxLength": 80 },
@@ -126,7 +127,13 @@
         "originalClassroom": { "type": "string", "maxLength": 60 },
         "originalTime": { "type": "string", "maxLength": 30 },
         "published": { "type": "boolean" },
-        "subgroupId": { "type": "string", "maxLength": 80 }
+        "subgroupId": { "type": "string", "maxLength": 80 },
+        "subgroupName": { "type": "string", "maxLength": 60 },
+        "semesterId": { "type": "string", "maxLength": 80 },
+        "substituteTeacherId": { "type": "string", "maxLength": 128 },
+        "assistantTeacherIds": { "type": "array" },
+        "isOneTimeChange": { "type": "boolean" },
+        "effectiveDate": { "type": "string", "maxLength": 20 }
       },
       "required": ["universityId", "subjectId", "subjectTitle", "teacherId", "teacherName", "groupId", "dayOfWeek", "startTime", "endTime", "classroom", "classType"]
     },
@@ -377,10 +384,13 @@
         "universityId": { "type": "string", "maxLength": 80 },
         "facultyId": { "type": "string", "maxLength": 80 },
         "departmentId": { "type": "string", "maxLength": 80 },
+        "programId": { "type": "string", "maxLength": 80 },
+        "academicYearId": { "type": "string", "maxLength": 80 },
         "subjectId": { "type": "string", "maxLength": 80 },
         "subjectTitle": { "type": "string", "maxLength": 140 },
         "teacherId": { "type": "string", "maxLength": 128 },
         "teacherName": { "type": "string", "maxLength": 120 },
+        "substituteTeacherId": { "type": "string", "maxLength": 128 },
         "assistantTeacherIds": { "type": "array" },
         "groupId": { "type": "string", "maxLength": 80 },
         "groupName": { "type": "string", "maxLength": 60 },
@@ -389,7 +399,9 @@
         "semesterId": { "type": "string", "maxLength": 80 },
         "semesterLabel": { "type": "string", "maxLength": 60 },
         "lessonType": { "type": "string", "enum": ["Ma'ruza", "Amaliy", "Laboratoriya", "Seminar"] },
-        "status": { "type": "string", "enum": ["active", "archived"] }
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "source": { "type": "string", "enum": ["manual", "migration", "import"] },
+        "migrationRunId": { "type": "string", "maxLength": 80 }
       },
       "required": ["universityId", "subjectId", "subjectTitle", "teacherId", "teacherName", "groupId", "groupName", "lessonType", "status"]
     },
@@ -418,10 +430,14 @@
         "facultyId": { "type": "string", "maxLength": 80 },
         "departmentId": { "type": "string", "maxLength": 80 },
         "departmentLabel": { "type": "string", "maxLength": 120 },
+        "invitedEmail": { "type": "string", "maxLength": 160 },
+        "unassignedApproved": { "type": "boolean" },
         "codeHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "codeLookupHash": { "type": "string", "maxLength": 64 },
         "salt": { "type": "string", "minLength": 16, "maxLength": 64 },
         "status": { "type": "string", "enum": ["active", "used", "revoked", "expired"] },
         "expiresAt": { "type": "string", "maxLength": 40 },
+        "revokedAt": { "type": "string", "maxLength": 40 },
         "maxAttempts": { "type": "number" },
         "attemptCount": { "type": "number" },
         "createdByUid": { "type": "string", "maxLength": 128 },
@@ -456,20 +472,34 @@
       "type": "object",
       "properties": {
         "universityId": { "type": "string", "maxLength": 80 },
-        "entityType": { "type": "string", "enum": ["users", "groups", "subjects", "timetable"] },
+        "entityType": { "type": "string", "enum": ["users", "students", "teachers", "groups", "subjects", "teachingAssignments", "timetable"] },
         "fileName": { "type": "string", "maxLength": 180 },
         "totalRows": { "type": "number" },
         "importedRows": { "type": "number" },
         "skippedRows": { "type": "number" },
         "errorRows": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "partial", "failed"] },
+        "failedChunks": { "type": "number" },
         "importedByUid": { "type": "string", "maxLength": 128 },
         "importedByName": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["universityId", "entityType", "fileName", "totalRows", "importedRows", "skippedRows", "errorRows", "importedByUid", "importedByName", "createdAt"]
+    },
+    "BootstrapLock": {
+      "title": "BootstrapLock",
+      "description": "Immutable one-time lock preventing email-based platform admin takeover after initial bootstrap.",
+      "type": "object",
+      "properties": {
+        "locked": { "type": "boolean" },
+        "bootstrappedByUid": { "type": "string", "maxLength": 128 },
+        "lockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["locked"]
     }
   },
   "firestore": {
+    "/meta/bootstrap_lock": { "schema": { "$ref": "#/entities/BootstrapLock" }, "description": "Immutable one-time platform admin bootstrap lock." },
     "/universities/{universityId}": { "schema": { "$ref": "#/entities/University" }, "description": "Multi-tenant universities." },
     "/faculties/{facultyId}": { "schema": { "$ref": "#/entities/Faculty" }, "description": "Faculties scoped by universityId." },
     "/departments/{departmentId}": { "schema": { "$ref": "#/entities/Department" }, "description": "Departments scoped by universityId and facultyId." },

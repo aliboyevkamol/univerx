@@ -9,7 +9,7 @@ export type UserRole =
   | 'platform_admin'
   | 'admin'; // legacy compatibility
 
-export type AccountStatus = 'active' | 'pending' | 'suspended';
+export type AccountStatus = 'registered' | 'pending' | 'verified' | 'active' | 'suspended';
 export type ThemeMode = 'light' | 'dark' | 'system';
 
 export const ADMIN_ROLES: UserRole[] = [
@@ -58,6 +58,12 @@ export function isUniversityAdminRole(role?: UserRole | null): boolean {
 
 export function isReadOnlyRole(role?: UserRole | null): boolean {
   return role === 'read_only_admin';
+}
+
+export function isVerifiedTeacherRole(role?: UserRole | null, verifiedRoles?: UserRole[]): boolean {
+  if (role === 'teacher') return true;
+  if (Array.isArray(verifiedRoles) && verifiedRoles.includes('teacher')) return true;
+  return false;
 }
 
 export function canWriteAdmin(role?: UserRole | null): boolean {
@@ -330,6 +336,8 @@ export interface TeachingAssignment {
   universityId: string;
   facultyId?: string;
   departmentId?: string;
+  programId?: string;
+  academicYearId?: string;
   subjectId: string;
   subjectTitle: string;
   teacherId: string;
@@ -342,7 +350,10 @@ export interface TeachingAssignment {
   semesterId?: string;
   semesterLabel?: string;
   lessonType: ClassType;
+  substituteTeacherId?: string;
   status: 'active' | 'archived';
+  migrationRunId?: string;
+  source?: 'manual' | 'migration' | 'import';
   createdAt?: string;
   updatedAt?: string;
 }
@@ -365,8 +376,14 @@ export interface TeacherInvitation {
   facultyId?: string;
   departmentId?: string;
   departmentLabel: string;
+  /** Optional approved teacher email binding to prevent stolen-code misuse */
+  invitedEmail?: string;
+  /** Explicit admin approval flag allowing redemption by any verified account when email is unbound */
+  unassignedApproved?: boolean;
   note?: string;
-  /** SHA-256 hex digest of 6-digit code + salt. Plaintext is NEVER stored. */
+  /** Server-keyed HMAC-SHA256 (or deterministic fallback lookup hash when Functions offline) for O(1) lookup */
+  codeLookupHash?: string;
+  /** SHA-256 hex digest of `${salt}:${code}`. Plaintext is NEVER stored. */
   codeHash: string;
   salt: string;
   status: 'active' | 'used' | 'revoked' | 'expired';
@@ -375,6 +392,7 @@ export interface TeacherInvitation {
   attemptCount: number;
   usedByUid?: string;
   usedAt?: string;
+  revokedAt?: string;
   createdByUid: string;
   createdByName: string;
   createdAt: string;
@@ -383,12 +401,14 @@ export interface TeacherInvitation {
 export interface ImportHistoryRecord {
   id: string;
   universityId: string;
-  entityType: 'users' | 'groups' | 'subjects' | 'timetable';
+  entityType: 'users' | 'students' | 'teachers' | 'groups' | 'subjects' | 'teachingAssignments' | 'timetable';
   fileName: string;
+  status?: 'completed' | 'partial' | 'failed';
   totalRows: number;
   importedRows: number;
   skippedRows: number;
   errorRows: number;
+  failedChunks?: number;
   importedByUid: string;
   importedByName: string;
   createdAt: string;
@@ -407,6 +427,8 @@ export interface UserProfile {
   uid: string;
   displayName: string;
   role: UserRole;
+  /** Optional explicitly granted secondary roles (e.g. verified dual-role admin + teacher) */
+  verifiedRoles?: UserRole[];
   status: AccountStatus;
   universityId: string;
   facultyId?: string;
@@ -444,6 +466,8 @@ export interface TimetableEntry {
   subjectTitle: string;
   teacherId: string;
   teacherName: string;
+  assistantTeacherIds?: string[];
+  substituteTeacherId?: string;
   groupId: string;
   groupName?: string;
   subgroupId?: string;
@@ -456,6 +480,8 @@ export interface TimetableEntry {
   classType: ClassType;
   published?: boolean;
   hasChange?: boolean;
+  isOneTimeChange?: boolean;
+  effectiveDate?: string;
   changeNote?: string;
   originalClassroom?: string;
   originalTime?: string;

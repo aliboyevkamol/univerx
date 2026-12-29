@@ -155,24 +155,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const isBootstrapUser = Boolean(
-    firebaseUser?.emailVerified &&
+  const [bootstrapLocked, setBootstrapLocked] = useState(true);
+  const [hasPlatformClaim, setHasPlatformClaim] = useState(false);
+
+  const isBootstrapCandidate = Boolean(
+    !bootstrapLocked &&
+      firebaseUser?.emailVerified &&
       (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
   );
 
   const isActualAdmin: boolean = Boolean(
-    profile && (hasAdminAccess(profile.role) || isBootstrapUser)
+    hasPlatformClaim || (profile && hasAdminAccess(profile.role)) || isBootstrapCandidate
   );
 
   const canAdminWrite: boolean = Boolean(
-    profile && (canWriteAdmin(profile.role) || isBootstrapUser)
+    hasPlatformClaim || (profile && canWriteAdmin(profile.role)) || isBootstrapCandidate
   );
 
   const setWorkspaceRole = useCallback(
     (role: 'student' | 'teacher' | 'admin') => {
-      if (isActualAdmin) {
-        setWorkspaceRoleState(role);
-      } else if (profile?.role === 'teacher' && role === 'teacher') {
+      const hasTeacherAuthority = Boolean(
+        profile && (profile.role === 'teacher' || (profile.verifiedRoles || []).includes('teacher'))
+      );
+      if (role === 'admin' && isActualAdmin) {
+        setWorkspaceRoleState('admin');
+      } else if (role === 'teacher' && (isActualAdmin || hasTeacherAuthority)) {
         setWorkspaceRoleState('teacher');
       } else {
         setWorkspaceRoleState('student');
@@ -195,38 +202,65 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const userRef = doc(db, 'users', user.uid);
-        const snap = await getDoc(userRef);
+        const [userSnap, lockSnap, tokenResult] = await Promise.all([
+          getDoc(doc(db, 'users', user.uid)),
+          getDoc(doc(db, 'meta', 'bootstrap_lock')).catch(() => null),
+          user.getIdTokenResult().catch(() => null),
+        ]);
+
+        const locked = Boolean(lockSnap && lockSnap.exists() && lockSnap.data()?.locked === true);
+        const claimPlatformAdmin = Boolean(tokenResult?.claims?.platformAdmin === true);
+        setBootstrapLocked(locked);
+        setHasPlatformClaim(claimPlatformAdmin);
+
         const normalizedEmail = (user.email || '').trim().toLowerCase();
-        const isBootstrap = Boolean(
-          user.emailVerified && normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
+        const isOneTimeBootstrap = Boolean(
+          !locked &&
+            user.emailVerified &&
+            normalizedEmail === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()
         );
         const now = new Date().toISOString();
         const rawName = (user.displayName || (user.email ? user.email.split('@')[0] : '')).trim();
         const safeName = (rawName.length >= 2 ? rawName : 'UniverX foydalanuvchi').slice(0, 120);
         const safePhoto = (user.photoURL || '').slice(0, 500);
         const safeEmail = (user.email || '').slice(0, 160);
+        const userRef = doc(db, 'users', user.uid);
 
         let loadedProfile: UserProfile;
-        if (snap.exists()) {
-          loadedProfile = snap.data() as UserProfile;
-          if (isBootstrap && loadedProfile.role !== 'platform_admin' && loadedProfile.role !== 'admin') {
+        if (userSnap.exists()) {
+          loadedProfile = userSnap.data() as UserProfile;
+          if (
+            (claimPlatformAdmin || isOneTimeBootstrap) &&
+            loadedProfile.role !== 'platform_admin' &&
+            loadedProfile.role !== 'admin'
+          ) {
             loadedProfile = { ...loadedProfile, role: 'platform_admin', status: 'active', updatedAt: now };
             await updateDoc(userRef, { role: 'platform_admin', status: 'active', updatedAt: now });
           }
         } else {
-          const initialRole: UserRole = isBootstrap ? 'platform_admin' : 'student';
+          // Strict secure registration lifecycle: new accounts start as 'pending' unless one-time bootstrap
+          const initialRole: UserRole = isOneTimeBootstrap || claimPlatformAdmin ? 'platform_admin' : 'student';
+          const initialStatus = isOneTimeBootstrap || claimPlatformAdmin ? 'active' : 'pending';
           loadedProfile = {
             uid: user.uid,
             displayName: safeName,
             role: initialRole,
-            status: 'active',
+            status: initialStatus,
             universityId: DEFAULT_UNIVERSITY_ID,
             photoURL: safePhoto,
             createdAt: now,
             updatedAt: now,
           };
           await setDoc(userRef, loadedProfile);
+          if (isOneTimeBootstrap && !locked) {
+            // Best-effort lock engagement after first platform_admin doc creation
+            await setDoc(doc(db, 'meta', 'bootstrap_lock'), {
+              locked: true,
+              bootstrappedByUid: user.uid,
+              lockedAt: now,
+            }).catch(() => {});
+            setBootstrapLocked(true);
+          }
         }
         setProfile(loadedProfile);
 
@@ -249,9 +283,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         // Default workspace role matching actual server-verified role
-        if (hasAdminAccess(loadedProfile.role) || isBootstrap) {
+        if (claimPlatformAdmin || hasAdminAccess(loadedProfile.role) || isOneTimeBootstrap) {
           setWorkspaceRoleState('admin');
-        } else if (loadedProfile.role === 'teacher') {
+        } else if (loadedProfile.role === 'teacher' || (loadedProfile.verifiedRoles || []).includes('teacher')) {
           setWorkspaceRoleState('teacher');
         } else {
           setWorkspaceRoleState('student');
@@ -289,16 +323,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refreshData = useCallback(async () => {
-    if (!firebaseUser || !profile) return;
+    if (!firebaseUser) return;
     setDataLoading(true);
     setDataError(null);
-    const uniId = profile.universityId || DEFAULT_UNIVERSITY_ID;
-    const isAdminUser =
-      hasAdminAccess(profile.role) ||
-      (firebaseUser.emailVerified &&
-        (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase());
 
     try {
+      // Always re-read own user profile first so pending -> active approval takes effect immediately
+      const selfSnap = await getDoc(doc(db, 'users', firebaseUser.uid));
+      const latestProfile = selfSnap.exists() ? (selfSnap.data() as UserProfile) : profile;
+      if (latestProfile) setProfile(latestProfile);
+      if (!latestProfile) return;
+
+      const isAdminUser =
+        hasPlatformClaim || hasAdminAccess(latestProfile.role) || isBootstrapCandidate;
+      const isTeacherUser =
+        latestProfile.role === 'teacher' || (latestProfile.verifiedRoles || []).includes('teacher');
+
+      // Pending/registered/suspended non-admin accounts MUST NOT fetch restricted university collections
+      if (latestProfile.status !== 'active' && !isAdminUser) {
+        setUniversities([]);
+        setFaculties([]);
+        setDepartments([]);
+        setStudyPrograms([]);
+        setAcademicYears([]);
+        setSemesters([]);
+        setGroups([]);
+        setSubgroups([]);
+        setSubjects([]);
+        setTeachingAssignments([]);
+        setClassrooms([]);
+        setTimetable([]);
+        setAssignments([]);
+        setSubmissions([]);
+        setMaterials([]);
+        setStudyDocuments([]);
+        setAnnouncements([]);
+        setConsultations([]);
+        setCampusEvents([]);
+        setDirectoryUsers([]);
+        setAuditLogs([]);
+        setImportHistory([]);
+        return;
+      }
+
+      const uniId = latestProfile.universityId || DEFAULT_UNIVERSITY_ID;
       const [
         seedFlag,
         unis,
@@ -322,7 +390,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         docsList,
       ] = await Promise.all([
         isSeeded(),
-        loadCollection<University>('universities', uniId, undefined, 20),
+        isAdminUser && hasPlatformClaim
+          ? loadCollection<University>('universities', uniId, undefined, 20)
+          : getDoc(doc(db, 'universities', uniId))
+              .then((snap) => (snap.exists() ? [{ id: snap.id, ...(snap.data() as Omit<University, 'id'>) }] : []))
+              .catch(() => [] as University[]),
         loadCollection<Faculty>('faculties', uniId, undefined, 60),
         loadCollection<Department>('departments', uniId, undefined, 80),
         loadCollection<StudyProgram>('studyPrograms', uniId, undefined, 80),
@@ -331,15 +403,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadCollection<Group>('groups', uniId, undefined, 80),
         loadCollection<Subgroup>('subgroups', uniId, undefined, 120),
         loadCollection<Subject>('subjects', uniId, undefined, 100),
-        loadCollection<TeachingAssignment>('teachingAssignments', uniId, undefined, 150),
+        loadCollection<TeachingAssignment>('teachingAssignments', uniId, undefined, 200),
         loadCollection<Classroom>('classrooms', uniId, undefined, 80),
-        loadCollection<TimetableEntry>('timetableEntries', uniId, undefined, 150),
-        loadCollection<Assignment>('assignments', uniId, undefined, 120),
-        loadCollection<LearningMaterial>('learningMaterials', uniId, undefined, 120),
+        loadCollection<TimetableEntry>('timetableEntries', uniId, undefined, 200),
+        loadCollection<Assignment>('assignments', uniId, undefined, 150),
+        loadCollection<LearningMaterial>('learningMaterials', uniId, undefined, 150),
         loadCollection<Announcement>('announcements', uniId, undefined, 60),
         loadCollection<Consultation>('consultations', uniId, undefined, 80),
         loadCollection<CampusEvent>('campusEvents', uniId, undefined, 40),
-        loadCollection<UserProfile & { id: string }>('users', uniId, undefined, 150),
+        // Ordinary students NEVER fetch the university user directory
+        isAdminUser || isTeacherUser
+          ? loadCollection<UserProfile & { id: string }>('users', uniId, undefined, 200)
+          : Promise.resolve<UserProfile[]>([]),
         loadCollection<StudyDocument>(
           'studyDocuments',
           uniId,
@@ -369,16 +444,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setDirectoryUsers(usersList);
       setStudyDocuments(docsList.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')));
 
-      // Submissions scoped strictly by role (enforced by Firestore rules too!)
+      // Submissions scoped strictly by verified role
       let subRows: Submission[] = [];
       if (isAdminUser) {
-        subRows = await loadCollection<Submission>('submissions', uniId, undefined, 150);
-      } else if (profile.role === 'teacher') {
+        subRows = await loadCollection<Submission>('submissions', uniId, undefined, 200);
+      } else if (isTeacherUser) {
         subRows = await loadCollection<Submission>(
           'submissions',
           uniId,
           where('teacherId', '==', firebaseUser.uid),
-          120
+          150
         );
       } else {
         subRows = await loadCollection<Submission>(
@@ -392,8 +467,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       if (isAdminUser) {
         const [logs, imports] = await Promise.all([
-          loadCollection<AuditLog>('auditLogs', uniId, undefined, 120),
-          loadCollection<ImportHistoryRecord>('importHistory', uniId, undefined, 60),
+          loadCollection<AuditLog>('auditLogs', uniId, undefined, 150),
+          loadCollection<ImportHistoryRecord>('importHistory', uniId, undefined, 80),
         ]);
         setAuditLogs(logs.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
         setImportHistory(imports.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
@@ -406,21 +481,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setDataLoading(false);
     }
-  }, [firebaseUser, profile]);
+  }, [firebaseUser, profile, hasPlatformClaim, isBootstrapCandidate]);
 
   useEffect(() => {
     if (authReady && firebaseUser && profile) {
       refreshData();
     }
-  }, [authReady, firebaseUser, profile?.uid, refreshData]);
+  }, [authReady, firebaseUser, profile?.uid]);
 
-  // Real-time conversations listener (strictly scoped by memberIds)
+  // Real-time conversations listener (only for active users or admins)
   useEffect(() => {
     if (!authReady || !firebaseUser || !profile) return;
-    const isAdminUser =
-      hasAdminAccess(profile.role) ||
-      (firebaseUser.emailVerified &&
-        (firebaseUser.email || '').trim().toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase());
+    const isAdminUser = hasPlatformClaim || hasAdminAccess(profile.role) || isBootstrapCandidate;
+    if (profile.status !== 'active' && !isAdminUser) {
+      setConversations([]);
+      return;
+    }
     const uniId = profile.universityId || DEFAULT_UNIVERSITY_ID;
     const q = isAdminUser
       ? query(collection(db, 'conversations'), where('universityId', '==', uniId), limit(40))
@@ -439,7 +515,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     );
     return () => unsub();
-  }, [authReady, firebaseUser, profile?.uid, profile?.role, profile?.universityId]);
+  }, [authReady, firebaseUser, profile?.uid, profile?.role, profile?.status, profile?.universityId, hasPlatformClaim, isBootstrapCandidate]);
 
   /**
    * Self-service profile update strictly limited to displayName and photoURL.
